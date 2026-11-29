@@ -26,16 +26,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { SignOutDialog } from "@/components/sign-out-dialog";
 import { supabase, isSupabaseConfigured } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 import { useUserBetaAccess, useUserBetaPass } from "@/lib/beta-lodges";
@@ -361,8 +352,8 @@ function ProfilePage() {
     >
       <div className="space-y-6">
         {/* Top Profile Card with Avatar Upload Interface */}
-        <div className="rounded-2xl border border-border bg-card p-5 sm:p-7 shadow-xs">
-          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
+        <div className="rounded-2xl border border-border bg-card p-4 sm:p-6 shadow-xs">
+          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-5">
             {/* Circular Avatar */}
             <div className="relative group shrink-0">
               <Avatar className="h-20 w-20 sm:h-24 sm:w-24 border-2 border-primary/20 shadow-sm">
@@ -453,7 +444,7 @@ function ProfilePage() {
 
         {/* Profile Editing Form */}
         <form onSubmit={handleSave} className="grid gap-6 lg:grid-cols-3">
-          <div className="space-y-6 lg:col-span-2">
+          <div className="space-y-6 lg:col-span-2 min-w-0 w-full">
             {/* 1. STUDENT PROFILE VIEW */}
             {isStudentAccount && (
               <>
@@ -462,7 +453,7 @@ function ProfilePage() {
                   description="Your core identity and contact details used for inspection coordination."
                 >
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="sm:col-span-2">
+                    <div className="sm:col-span-2 min-w-0">
                       <Label htmlFor="email" className="text-xs font-semibold text-muted-foreground">
                         Email Address (Read-only Account ID)
                       </Label>
@@ -471,51 +462,51 @@ function ProfilePage() {
                         type="email"
                         value={user?.email ?? ""}
                         disabled
-                        className="mt-1.5 bg-muted/50 text-muted-foreground cursor-not-allowed text-xs sm:text-sm"
+                        className="mt-1.5 w-full bg-muted/50 text-muted-foreground cursor-not-allowed text-xs sm:text-sm"
                       />
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <Label htmlFor="fullName" className="text-xs font-semibold">
                         Full Name <span className="text-destructive">*</span>
                       </Label>
-                      <div className="relative mt-1.5">
-                        <UserIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                      <div className="relative mt-1.5 w-full min-w-0">
+                        <UserIcon className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                         <Input
                           id="fullName"
                           value={fullName}
                           onChange={(e) => setFullName(e.target.value)}
                           placeholder="e.g. Chinedu Okafor"
-                          className="pl-9 text-xs sm:text-sm"
+                          className="pl-9 text-xs sm:text-sm w-full"
                           required
                         />
                       </div>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <Label htmlFor="phone" className="text-xs font-semibold">
                         Phone Number (WhatsApp) <span className="text-destructive">*</span>
                       </Label>
-                      <div className="relative mt-1.5">
-                        <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                      <div className="relative mt-1.5 w-full min-w-0">
+                        <Phone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                         <Input
                           id="phone"
                           type="tel"
                           value={phone}
                           onChange={(e) => setPhone(e.target.value)}
                           placeholder="0801 234 5678"
-                          className="pl-9 text-xs sm:text-sm"
+                          className="pl-9 text-xs sm:text-sm w-full"
                           required
                         />
                       </div>
                     </div>
 
-                    <div className="sm:col-span-2">
+                    <div className="sm:col-span-2 min-w-0">
                       <Label htmlFor="school" className="text-xs font-semibold">
                         Primary Campus / University <span className="text-destructive">*</span>
                       </Label>
                       <Select value={school} onValueChange={(val) => setSchool(val)}>
-                        <SelectTrigger id="school" className="mt-1.5 text-xs sm:text-sm">
+                        <SelectTrigger id="school" className="mt-1.5 w-full text-xs sm:text-sm">
                           <SelectValue placeholder="Select campus" />
                         </SelectTrigger>
                         <SelectContent>
@@ -532,18 +523,18 @@ function ProfilePage() {
                   description="Not compulsory. You can leave these blank if you prefer."
                 >
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
+                    <div className="min-w-0">
                       <Label htmlFor="department" className="text-xs font-semibold text-foreground">
                         Department / Course of Study <span className="text-xs font-normal text-muted-foreground">(Optional)</span>
                       </Label>
-                      <div className="relative mt-1.5">
-                        <GraduationCap className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                      <div className="relative mt-1.5 w-full min-w-0">
+                        <GraduationCap className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                         <Input
                           id="department"
                           value={department}
                           onChange={(e) => setDepartment(e.target.value)}
                           placeholder="e.g. Computer Science, Agribusiness, Law"
-                          className="pl-9 text-xs sm:text-sm"
+                          className="pl-9 text-xs sm:text-sm w-full"
                         />
                       </div>
                       <p className="mt-1 text-[11px] text-muted-foreground">
@@ -551,12 +542,12 @@ function ProfilePage() {
                       </p>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <Label htmlFor="level" className="text-xs font-semibold text-foreground">
                         Academic Level <span className="text-xs font-normal text-muted-foreground">(Optional)</span>
                       </Label>
                       <Select value={level || "none"} onValueChange={(val) => setLevel(val === "none" ? "" : val)}>
-                        <SelectTrigger id="level" className="mt-1.5 text-xs sm:text-sm">
+                        <SelectTrigger id="level" className="mt-1.5 w-full text-xs sm:text-sm">
                           <SelectValue placeholder="Select level (Optional)" />
                         </SelectTrigger>
                         <SelectContent>
@@ -578,12 +569,12 @@ function ProfilePage() {
                   description="Optional. Inform hosts about your housing expectations when requesting inspections."
                 >
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
+                    <div className="min-w-0">
                       <Label htmlFor="prefKind" className="text-xs font-semibold">
                         Preferred Room Type
                       </Label>
                       <Select value={preferredKind} onValueChange={(val) => setPreferredKind(val)}>
-                        <SelectTrigger id="prefKind" className="mt-1.5 text-xs sm:text-sm">
+                        <SelectTrigger id="prefKind" className="mt-1.5 w-full text-xs sm:text-sm">
                           <SelectValue placeholder="Select room type" />
                         </SelectTrigger>
                         <SelectContent>
@@ -596,23 +587,23 @@ function ProfilePage() {
                       </Select>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <Label htmlFor="prefArea" className="text-xs font-semibold">
                         Target Campus Area / Neighborhood
                       </Label>
-                      <div className="relative mt-1.5">
-                        <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                      <div className="relative mt-1.5 w-full min-w-0">
+                        <MapPin className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                         <Input
                           id="prefArea"
                           value={preferredArea}
                           onChange={(e) => setPreferredArea(e.target.value)}
                           placeholder={school === "ABSU" ? "e.g. Main Gate, Marist, Okigwe Road" : "e.g. Umungasi, Inside Campus, Gate 2"}
-                          className="pl-9 text-xs sm:text-sm"
+                          className="pl-9 text-xs sm:text-sm w-full"
                         />
                       </div>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <Label htmlFor="budgetMin" className="text-xs font-semibold">
                         Minimum Budget (₦ / year)
                       </Label>
@@ -626,11 +617,11 @@ function ProfilePage() {
                           setBudgetError(null);
                         }}
                         placeholder="e.g. 100,000"
-                        className="mt-1.5 text-xs sm:text-sm"
+                        className="mt-1.5 w-full text-xs sm:text-sm"
                       />
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <Label htmlFor="budgetMax" className="text-xs font-semibold">
                         Maximum Budget (₦ / year)
                       </Label>
@@ -644,18 +635,18 @@ function ProfilePage() {
                           setBudgetError(null);
                         }}
                         placeholder="e.g. 250,000"
-                        className="mt-1.5 text-xs sm:text-sm"
+                        className="mt-1.5 w-full text-xs sm:text-sm"
                       />
                     </div>
 
                     {budgetError && (
-                      <div className="sm:col-span-2 flex items-center gap-1.5 text-xs text-destructive bg-destructive/10 border border-destructive/20 p-2.5 rounded-lg">
+                      <div className="sm:col-span-2 min-w-0 flex items-center gap-1.5 text-xs text-destructive bg-destructive/10 border border-destructive/20 p-2.5 rounded-lg">
                         <AlertCircle className="h-4 w-4 shrink-0" />
                         <span>{budgetError}</span>
                       </div>
                     )}
 
-                    <div className="sm:col-span-2">
+                    <div className="sm:col-span-2 min-w-0">
                       <Label htmlFor="notes" className="text-xs font-semibold">
                         Roommate or Living Preferences (Optional)
                       </Label>
@@ -665,13 +656,17 @@ function ProfilePage() {
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}
                         placeholder="e.g. Quiet environment preferred, steady borehole water, prepaid meter needed."
-                        className="mt-1.5 text-xs sm:text-sm"
+                        className="mt-1.5 w-full text-xs sm:text-sm"
                       />
                     </div>
                   </div>
 
-                  <div className="mt-6 flex justify-end">
-                    <Button type="submit" disabled={isSaving} className="rounded-xl px-6 text-xs sm:text-sm font-semibold">
+                  <div className="mt-6 flex flex-col sm:flex-row sm:justify-end gap-3">
+                    <Button
+                      type="submit"
+                      disabled={isSaving}
+                      className="w-full sm:w-auto rounded-xl px-6 h-11 sm:h-10 text-xs sm:text-sm font-semibold cursor-pointer"
+                    >
                       {isSaving ? "Saving changes…" : "Save Student Profile"}
                     </Button>
                   </div>
@@ -687,7 +682,7 @@ function ProfilePage() {
                   description="Your primary contact details for listing student accommodation."
                 >
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="sm:col-span-2">
+                    <div className="sm:col-span-2 min-w-0">
                       <Label htmlFor="email" className="text-xs font-semibold text-muted-foreground">
                         Email Address (Read-only Account ID)
                       </Label>
@@ -696,84 +691,84 @@ function ProfilePage() {
                         type="email"
                         value={user?.email ?? ""}
                         disabled
-                        className="mt-1.5 bg-muted/50 text-muted-foreground cursor-not-allowed text-xs sm:text-sm"
+                        className="mt-1.5 w-full bg-muted/50 text-muted-foreground cursor-not-allowed text-xs sm:text-sm"
                       />
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <Label htmlFor="fullName" className="text-xs font-semibold">
                         Full Name / Primary Contact <span className="text-destructive">*</span>
                       </Label>
-                      <div className="relative mt-1.5">
-                        <UserIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                      <div className="relative mt-1.5 w-full min-w-0">
+                        <UserIcon className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                         <Input
                           id="fullName"
                           value={fullName}
                           onChange={(e) => setFullName(e.target.value)}
                           placeholder="e.g. Elder Emmanuel Nwosu"
-                          className="pl-9 text-xs sm:text-sm"
+                          className="pl-9 text-xs sm:text-sm w-full"
                           required
                         />
                       </div>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <Label htmlFor="phone" className="text-xs font-semibold">
                         Phone Number (WhatsApp) <span className="text-destructive">*</span>
                       </Label>
-                      <div className="relative mt-1.5">
-                        <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                      <div className="relative mt-1.5 w-full min-w-0">
+                        <Phone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                         <Input
                           id="phone"
                           type="tel"
                           value={phone}
                           onChange={(e) => setPhone(e.target.value)}
                           placeholder="0802 345 6789"
-                          className="pl-9 text-xs sm:text-sm"
+                          className="pl-9 text-xs sm:text-sm w-full"
                           required
                         />
                       </div>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <Label htmlFor="businessName" className="text-xs font-semibold">
                         Lodge / Property Name
                       </Label>
-                      <div className="relative mt-1.5">
-                        <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                      <div className="relative mt-1.5 w-full min-w-0">
+                        <Building2 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                         <Input
                           id="businessName"
                           value={businessName}
                           onChange={(e) => setBusinessName(e.target.value)}
                           placeholder="e.g. Peace Villa Lodge"
-                          className="pl-9 text-xs sm:text-sm"
+                          className="pl-9 text-xs sm:text-sm w-full"
                         />
                       </div>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <Label htmlFor="operatingArea" className="text-xs font-semibold">
                         Main Property Location <span className="text-destructive">*</span>
                       </Label>
-                      <div className="relative mt-1.5">
-                        <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                      <div className="relative mt-1.5 w-full min-w-0">
+                        <MapPin className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                         <Input
                           id="operatingArea"
                           value={operatingArea}
                           onChange={(e) => setOperatingArea(e.target.value)}
                           placeholder="e.g. Umudike - Umungasi, 5 mins from Gate"
-                          className="pl-9 text-xs sm:text-sm"
+                          className="pl-9 text-xs sm:text-sm w-full"
                           required
                         />
                       </div>
                     </div>
 
-                    <div className="sm:col-span-2">
+                    <div className="sm:col-span-2 min-w-0">
                       <Label htmlFor="school" className="text-xs font-semibold">
                         Primary Campus Served <span className="text-destructive">*</span>
                       </Label>
                       <Select value={school} onValueChange={(val) => setSchool(val)}>
-                        <SelectTrigger id="school" className="mt-1.5 text-xs sm:text-sm">
+                        <SelectTrigger id="school" className="mt-1.5 w-full text-xs sm:text-sm">
                           <SelectValue placeholder="Select campus" />
                         </SelectTrigger>
                         <SelectContent>
@@ -783,7 +778,7 @@ function ProfilePage() {
                       </Select>
                     </div>
 
-                    <div className="sm:col-span-2">
+                    <div className="sm:col-span-2 min-w-0">
                       <Label htmlFor="bio" className="text-xs font-semibold">
                         Property Description & Caretaker Notes
                       </Label>
@@ -793,13 +788,17 @@ function ProfilePage() {
                         value={bio}
                         onChange={(e) => setBio(e.target.value)}
                         placeholder="e.g. Owner of Peace Villa with 12 self-contained student units. Resident caretaker on-site. Inspections available Mon-Sat."
-                        className="mt-1.5 text-xs sm:text-sm"
+                        className="mt-1.5 w-full text-xs sm:text-sm"
                       />
                     </div>
                   </div>
 
-                  <div className="mt-6 flex justify-end">
-                    <Button type="submit" disabled={isSaving} className="rounded-xl px-6 text-xs sm:text-sm font-semibold">
+                  <div className="mt-6 flex flex-col sm:flex-row sm:justify-end gap-3">
+                    <Button
+                      type="submit"
+                      disabled={isSaving}
+                      className="w-full sm:w-auto rounded-xl px-6 h-11 sm:h-10 text-xs sm:text-sm font-semibold cursor-pointer"
+                    >
                       {isSaving ? "Saving changes…" : "Save Landlord Profile"}
                     </Button>
                   </div>
@@ -815,7 +814,7 @@ function ProfilePage() {
                   description="Your real estate agency credentials and student housing operation areas."
                 >
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="sm:col-span-2">
+                    <div className="sm:col-span-2 min-w-0">
                       <Label htmlFor="email" className="text-xs font-semibold text-muted-foreground">
                         Email Address (Read-only Account ID)
                       </Label>
@@ -824,85 +823,85 @@ function ProfilePage() {
                         type="email"
                         value={user?.email ?? ""}
                         disabled
-                        className="mt-1.5 bg-muted/50 text-muted-foreground cursor-not-allowed text-xs sm:text-sm"
+                        className="mt-1.5 w-full bg-muted/50 text-muted-foreground cursor-not-allowed text-xs sm:text-sm"
                       />
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <Label htmlFor="fullName" className="text-xs font-semibold">
                         Agent Full Name <span className="text-destructive">*</span>
                       </Label>
-                      <div className="relative mt-1.5">
-                        <UserIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                      <div className="relative mt-1.5 w-full min-w-0">
+                        <UserIcon className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                         <Input
                           id="fullName"
                           value={fullName}
                           onChange={(e) => setFullName(e.target.value)}
                           placeholder="e.g. Kingsley Ibe"
-                          className="pl-9 text-xs sm:text-sm"
+                          className="pl-9 text-xs sm:text-sm w-full"
                           required
                         />
                       </div>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <Label htmlFor="phone" className="text-xs font-semibold">
                         Hotline / WhatsApp Number <span className="text-destructive">*</span>
                       </Label>
-                      <div className="relative mt-1.5">
-                        <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                      <div className="relative mt-1.5 w-full min-w-0">
+                        <Phone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                         <Input
                           id="phone"
                           type="tel"
                           value={phone}
                           onChange={(e) => setPhone(e.target.value)}
                           placeholder="0803 456 7890"
-                          className="pl-9 text-xs sm:text-sm"
+                          className="pl-9 text-xs sm:text-sm w-full"
                           required
                         />
                       </div>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <Label htmlFor="businessName" className="text-xs font-semibold">
                         Agency / Business Name <span className="text-destructive">*</span>
                       </Label>
-                      <div className="relative mt-1.5">
-                        <Briefcase className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                      <div className="relative mt-1.5 w-full min-w-0">
+                        <Briefcase className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                         <Input
                           id="businessName"
                           value={businessName}
                           onChange={(e) => setBusinessName(e.target.value)}
                           placeholder="e.g. Umudike Prime Housing Agency"
-                          className="pl-9 text-xs sm:text-sm"
+                          className="pl-9 text-xs sm:text-sm w-full"
                           required
                         />
                       </div>
                     </div>
 
-                    <div>
+                    <div className="min-w-0">
                       <Label htmlFor="operatingArea" className="text-xs font-semibold">
                         Operating Areas <span className="text-destructive">*</span>
                       </Label>
-                      <div className="relative mt-1.5">
-                        <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                      <div className="relative mt-1.5 w-full min-w-0">
+                        <MapPin className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                         <Input
                           id="operatingArea"
                           value={operatingArea}
                           onChange={(e) => setOperatingArea(e.target.value)}
                           placeholder="e.g. Umudike, Umuahia, Ikkwuano, Uturu"
-                          className="pl-9 text-xs sm:text-sm"
+                          className="pl-9 text-xs sm:text-sm w-full"
                           required
                         />
                       </div>
                     </div>
 
-                    <div className="sm:col-span-2">
+                    <div className="sm:col-span-2 min-w-0">
                       <Label htmlFor="school" className="text-xs font-semibold">
                         Primary Campus Focus <span className="text-destructive">*</span>
                       </Label>
                       <Select value={school} onValueChange={(val) => setSchool(val)}>
-                        <SelectTrigger id="school" className="mt-1.5 text-xs sm:text-sm">
+                        <SelectTrigger id="school" className="mt-1.5 w-full text-xs sm:text-sm">
                           <SelectValue placeholder="Select campus" />
                         </SelectTrigger>
                         <SelectContent>
@@ -912,7 +911,7 @@ function ProfilePage() {
                       </Select>
                     </div>
 
-                    <div className="sm:col-span-2">
+                    <div className="sm:col-span-2 min-w-0">
                       <Label htmlFor="bio" className="text-xs font-semibold">
                         Agent Introduction & Service Guarantee
                       </Label>
@@ -922,13 +921,17 @@ function ProfilePage() {
                         value={bio}
                         onChange={(e) => setBio(e.target.value)}
                         placeholder="e.g. Accredited student housing consultant operating across MOUAU and ABSU campuses. We coordinate physical lodge viewings with transparent agreement fees."
-                        className="mt-1.5 text-xs sm:text-sm"
+                        className="mt-1.5 w-full text-xs sm:text-sm"
                       />
                     </div>
                   </div>
 
-                  <div className="mt-6 flex justify-end">
-                    <Button type="submit" disabled={isSaving} className="rounded-xl px-6 text-xs sm:text-sm font-semibold">
+                  <div className="mt-6 flex flex-col sm:flex-row sm:justify-end gap-3">
+                    <Button
+                      type="submit"
+                      disabled={isSaving}
+                      className="w-full sm:w-auto rounded-xl px-6 h-11 sm:h-10 text-xs sm:text-sm font-semibold cursor-pointer"
+                    >
                       {isSaving ? "Saving changes…" : "Save Agent Profile"}
                     </Button>
                   </div>
@@ -938,18 +941,18 @@ function ProfilePage() {
           </div>
 
           {/* Right Column: Status & Security Panels */}
-          <div className="space-y-6">
+          <div className="space-y-6 min-w-0 w-full">
             {/* Account Status Card */}
             <Panel title="Account Status & Verification">
               <div className="space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-border">
+                <div className="flex flex-col min-[380px]:flex-row min-[380px]:items-center justify-between gap-1 pb-3 border-b border-border">
                   <span className="text-xs text-muted-foreground">Account Role</span>
                   <span className="text-xs font-semibold text-foreground">
                     {isAgent ? "Independent Agent" : isLandlord ? "Landlord / Host" : "Student"}
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between pb-3 border-b border-border">
+                <div className="flex flex-col min-[380px]:flex-row min-[380px]:items-center justify-between gap-1 pb-3 border-b border-border">
                   <span className="text-xs text-muted-foreground">Email Status</span>
                   {isEmailVerified ? (
                     <span className="text-xs font-medium flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
@@ -965,14 +968,14 @@ function ProfilePage() {
                 {/* Role Specific Verification Badges */}
                 {isStudentAccount && (
                   <div className="pb-3 border-b border-border">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-col min-[380px]:flex-row min-[380px]:items-center justify-between gap-1">
                       <span className="text-xs text-muted-foreground">Beta Lodges Pass</span>
                       {hasBetaAccess ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
                           <CheckCircle2 className="h-3 w-3" /> Active Pass
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-muted border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-muted border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground shrink-0">
                           Free Account
                         </span>
                       )}
@@ -985,16 +988,38 @@ function ProfilePage() {
                   </div>
                 )}
 
+                {isStudentAccount && (
+                  <div className="pb-3 border-b border-border">
+                    <div className="flex flex-col min-[380px]:flex-row min-[380px]:items-center justify-between gap-1">
+                      <span className="text-xs text-muted-foreground">Student Verification</span>
+                      {profile?.verified ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
+                          <CheckCircle2 className="h-3 w-3" /> Verified Student
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-muted border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground shrink-0">
+                          Standard Account
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-[11px] text-muted-foreground leading-relaxed">
+                      {profile?.verified
+                        ? "Your campus student status is verified for trust and fast-track inspection requests."
+                        : "Institutional verification confirms enrollment for high-demand campus lodges."}
+                    </p>
+                  </div>
+                )}
+
                 {(isLandlord || isAgent) && (
                   <div className="pb-3 border-b border-border">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-col min-[380px]:flex-row min-[380px]:items-center justify-between gap-1">
                       <span className="text-xs text-muted-foreground">Provider Trust Status</span>
                       {profile?.verified ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
                           <CheckCircle2 className="h-3 w-3" /> Verified Provider
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-400 shrink-0">
                           <Clock className="h-3 w-3" /> Awaiting Verification
                         </span>
                       )}
@@ -1003,7 +1028,7 @@ function ProfilePage() {
                       Verification requires confirmed email and phone, ID and selfie evidence, property proof, and manual review.
                     </p>
                     {!profile?.verified && (
-                      <Button asChild size="sm" variant="outline" className="mt-3">
+                      <Button asChild size="sm" variant="outline" className="mt-3 w-full sm:w-auto rounded-xl">
                         <Link to="/verify-provider">Start or check provider verification</Link>
                       </Button>
                     )}
@@ -1039,9 +1064,9 @@ function ProfilePage() {
                   type="button"
                   variant="outline"
                   onClick={() => setIsSignOutModalOpen(true)}
-                  className="w-full h-10 gap-2 rounded-xl text-xs font-semibold border-destructive/40 text-destructive hover:bg-destructive/10 hover:border-destructive transition-colors"
+                  className="w-full h-11 sm:h-10 gap-2 rounded-xl text-xs font-semibold border-destructive/40 text-destructive hover:bg-destructive/10 hover:border-destructive transition-colors cursor-pointer"
                 >
-                  <LogOut className="h-3.5 w-3.5" />
+                  <LogOut className="h-4 w-4" />
                   Sign out of LodgeMate
                 </Button>
               </div>
@@ -1051,33 +1076,13 @@ function ProfilePage() {
       </div>
 
       {/* Sign Out Confirmation Modal Dialog */}
-      <AlertDialog open={isSignOutModalOpen} onOpenChange={setIsSignOutModalOpen}>
-        <AlertDialogContent className="max-w-md sm:rounded-2xl">
-          <AlertDialogHeader>
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-destructive/10 text-destructive">
-              <LogOut className="h-5 w-5" />
-            </div>
-            <AlertDialogTitle className="text-lg font-bold">
-              Sign out of your account?
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-              You will be signed out of LodgeMate on this device. You will need to sign back in with your credentials to manage your dashboard, inspection requests, or accommodation listings.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="mt-4 flex gap-2">
-            <AlertDialogCancel disabled={isSigningOut} className="rounded-xl text-xs">
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleConfirmSignOut}
-              disabled={isSigningOut}
-              className="rounded-xl text-xs font-semibold bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              {isSigningOut ? "Signing out…" : "Yes, Sign Out"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <SignOutDialog
+        open={isSignOutModalOpen}
+        onOpenChange={setIsSignOutModalOpen}
+        onConfirm={handleConfirmSignOut}
+        isSigningOut={isSigningOut}
+        description="You will be signed out of LodgeMate on this device. You will need to sign back in with your credentials to manage your dashboard, inspection requests, or accommodation listings."
+      />
     </DashboardShell>
   );
 }

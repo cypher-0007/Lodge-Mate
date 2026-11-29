@@ -18,16 +18,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { SignOutDialog } from "@/components/sign-out-dialog";
+import { NotificationBell } from "@/components/notification-bell";
+import { useNotifications } from "@/lib/notifications-service";
+import type { AppNotification } from "@/types/notifications";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,7 +33,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/lib/auth-context";
 import { useUnreadCountQuery } from "@/lib/messaging";
-import { useUserNotifications } from "@/lib/user-notifications";
 import { cn } from "@/lib/utils";
 
 // Streamlined main navigation links (Home restored after logo; FAQ removed from navbar & retained in footer)
@@ -67,7 +60,16 @@ export function SiteHeader() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-  const { user } = useAuth();
+  const { user, isHost, providerType } = useAuth();
+  const currentRole = providerType === "agent" ? "agent" : isHost ? "landlord" : "student";
+  const {
+    notifications,
+    unreadCount: notificationCount,
+    unreadIds,
+    markAllAsRead,
+    markAsRead,
+    isLoading: isNotificationsLoading,
+  } = useNotifications(user?.id, currentRole, providerType);
 
   useEffect(() => {
     setMounted(true);
@@ -148,6 +150,21 @@ export function SiteHeader() {
           <div className="hidden md:flex">
             <HeaderActions onAction={() => setDrawerOpen(false)} />
           </div>
+
+          {/* Mobile Quick Notification Bell */}
+          {user && (
+            <div className="flex md:hidden">
+              <NotificationBell
+                notifications={notifications}
+                unreadCount={notificationCount}
+                unreadIds={unreadIds}
+                onMarkAllAsRead={markAllAsRead}
+                onMarkAsRead={markAsRead}
+                isLoading={isNotificationsLoading}
+                onAction={() => setDrawerOpen(false)}
+              />
+            </div>
+          )}
 
           {/* Mobile hamburger button */}
           <button
@@ -276,7 +293,15 @@ function HeaderActions({
 }) {
   const { user, profile, isHost, isAdmin, isStudent, providerType, signOut } = useAuth();
   const { data: unreadCount = 0 } = useUnreadCountQuery(user?.id);
-  const { unreadCount: notificationCount } = useUserNotifications(user?.id, isHost);
+  const currentRole = providerType === "agent" ? "agent" : isHost ? "landlord" : "student";
+  const {
+    notifications,
+    unreadCount: notificationCount,
+    unreadIds,
+    markAllAsRead,
+    markAsRead,
+    isLoading: isNotificationsLoading,
+  } = useNotifications(user?.id, currentRole, providerType);
   const [isSignOutModalOpen, setIsSignOutModalOpen] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const navigate = useNavigate();
@@ -494,34 +519,12 @@ function HeaderActions({
         </div>
 
         {/* Sign Out Confirmation Modal Dialog */}
-        <AlertDialog open={isSignOutModalOpen} onOpenChange={setIsSignOutModalOpen}>
-          <AlertDialogContent className="max-w-md sm:rounded-2xl">
-            <AlertDialogHeader>
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-destructive/10 text-destructive mb-1">
-                <LogOut className="h-5 w-5" />
-              </div>
-              <AlertDialogTitle className="text-lg font-bold">
-                Sign out of your account?
-              </AlertDialogTitle>
-              <AlertDialogDescription className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-                You will be signed out of LodgeMate on this device. You will need to sign back in
-                with your credentials to manage your dashboard, inspection requests, or messages.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter className="mt-4 flex gap-2">
-              <AlertDialogCancel disabled={isSigningOut} className="rounded-xl text-xs">
-                Cancel
-              </AlertDialogCancel>
-              <AlertDialogAction
-                onClick={handleConfirmSignOut}
-                disabled={isSigningOut}
-                className="rounded-xl text-xs font-semibold bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              >
-                {isSigningOut ? "Signing out…" : "Yes, Sign Out"}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        <SignOutDialog
+          open={isSignOutModalOpen}
+          onOpenChange={setIsSignOutModalOpen}
+          onConfirm={handleConfirmSignOut}
+          isSigningOut={isSigningOut}
+        />
       </>
     );
   }
@@ -557,20 +560,16 @@ function HeaderActions({
           </Button>
         )}
 
-        <Button variant="ghost" size="icon" asChild className="relative" onClick={onAction}>
-          <Link
-            to="/notifications"
-            aria-label={`Notifications${notificationCount > 0 ? ` (${notificationCount} unread)` : ""}`}
-            title="Notifications"
-          >
-            <Bell />
-            {notificationCount > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-bold text-destructive-foreground">
-                {notificationCount > 9 ? "9+" : notificationCount}
-              </span>
-            )}
-          </Link>
-        </Button>
+        {/* Desktop Notification Bell with Polished Dropdown Panel */}
+        <NotificationBell
+          notifications={notifications}
+          unreadCount={notificationCount}
+          unreadIds={unreadIds}
+          onMarkAllAsRead={markAllAsRead}
+          onMarkAsRead={markAsRead}
+          isLoading={isNotificationsLoading}
+          onAction={onAction}
+        />
 
         <Button variant="ghost" size="icon" asChild onClick={onAction}>
           <Link to="/inspections" aria-label="Upcoming inspections" title="Upcoming inspections">
@@ -685,34 +684,12 @@ function HeaderActions({
       </div>
 
       {/* Sign Out Confirmation Modal Dialog */}
-      <AlertDialog open={isSignOutModalOpen} onOpenChange={setIsSignOutModalOpen}>
-        <AlertDialogContent className="max-w-md sm:rounded-2xl">
-          <AlertDialogHeader>
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-destructive/10 text-destructive mb-1">
-              <LogOut className="h-5 w-5" />
-            </div>
-            <AlertDialogTitle className="text-lg font-bold">
-              Sign out of your account?
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-              You will be signed out of LodgeMate on this device. You will need to sign back in with
-              your credentials to manage your dashboard, inspection requests, or messages.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="mt-4 flex gap-2">
-            <AlertDialogCancel disabled={isSigningOut} className="rounded-xl text-xs">
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleConfirmSignOut}
-              disabled={isSigningOut}
-              className="rounded-xl text-xs font-semibold bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              {isSigningOut ? "Signing out…" : "Yes, Sign Out"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <SignOutDialog
+        open={isSignOutModalOpen}
+        onOpenChange={setIsSignOutModalOpen}
+        onConfirm={handleConfirmSignOut}
+        isSigningOut={isSigningOut}
+      />
     </>
   );
 }

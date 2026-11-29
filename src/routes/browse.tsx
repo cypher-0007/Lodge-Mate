@@ -41,6 +41,7 @@ type BrowseSearch = {
   verified?: boolean | undefined;
   min?: number | undefined;
   max?: number | undefined;
+  scope?: "listings" | "providers" | undefined;
 };
 
 export const Route = createFileRoute("/browse")({
@@ -49,6 +50,7 @@ export const Route = createFileRoute("/browse")({
     const kind = search["kind"];
     const minRaw = search["min"];
     const maxRaw = search["max"];
+    const scopeRaw = search["scope"];
     const minNum = typeof minRaw === "number" ? minRaw : minRaw != null && !isNaN(Number(minRaw)) ? Number(minRaw) : undefined;
     const maxNum = typeof maxRaw === "number" ? maxRaw : maxRaw != null && !isNaN(Number(maxRaw)) ? Number(maxRaw) : undefined;
     return {
@@ -58,6 +60,7 @@ export const Route = createFileRoute("/browse")({
       verified: search["verified"] === true || search["verified"] === "true" ? true : undefined,
       min: minNum !== undefined && minNum >= 0 ? minNum : undefined,
       max: maxNum !== undefined && maxNum >= 0 ? maxNum : undefined,
+      scope: scopeRaw === "providers" || scopeRaw === "listings" ? scopeRaw : undefined,
     };
   },
   head: () => ({
@@ -150,7 +153,9 @@ function Browse() {
   const navigate = useNavigate();
 
   // ── Listings Filter State (initialised from URL params) ────────────────────
-  const [searchScope, setSearchScope] = useState<"listings" | "providers">("listings");
+  const [searchScope, setSearchScope] = useState<"listings" | "providers">(
+    urlSearch.scope === "providers" ? "providers" : "listings",
+  );
   const [query, setQuery] = useState(urlSearch.q ?? "");
   const [school, setSchool] = useState<"All" | "MOUAU" | "ABSU">(urlSearch.school ?? "All");
   const [kind, setKind] = useState<"All" | "Full lodge" | "Bedspace" | "Takeover">(urlSearch.kind ?? "All");
@@ -169,6 +174,9 @@ function Browse() {
 
   // ── Sync component state when URL search params change (back/forward/links) ─
   useEffect(() => {
+    if (urlSearch.scope) {
+      setSearchScope(urlSearch.scope);
+    }
     setQuery(urlSearch.q ?? "");
     setSchool(urlSearch.school ?? "All");
     setKind(urlSearch.kind ?? "All");
@@ -183,7 +191,7 @@ function Browse() {
     // Clear host filter when URL changes externally (e.g. back/forward)
     setSelectedHostFilter(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [urlSearch.q, urlSearch.school, urlSearch.kind, urlSearch.verified, urlSearch.min, urlSearch.max]);
+  }, [urlSearch.q, urlSearch.school, urlSearch.kind, urlSearch.verified, urlSearch.min, urlSearch.max, urlSearch.scope]);
 
   // ── URL-writing helper: update URL search params from filter state ──────────
   const updateUrl = (patch: {

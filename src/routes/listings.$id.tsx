@@ -36,6 +36,7 @@ import { fetchListingById, getFallbackImage, isLocalDevPreview } from "@/lib/lis
 import { getOrCreateConversation, saveInspectionIntent, saveMessageIntent } from "@/lib/messaging";
 import { REPORT_REASONS } from "@/lib/moderation";
 import { triggerGuestBookmarkPrompt, useSavedListingIds, useToggleSaveListing } from "@/lib/saved-listings";
+import { dispatchInspectionEvent } from "@/lib/notification-events";
 
 export const Route = createFileRoute("/listings/$id")({
   validateSearch: (search: Record<string, unknown>): { action?: string | undefined } => ({
@@ -243,6 +244,16 @@ function ListingDetail() {
       toast.success("Inspection requested successfully", {
         description: "The host will review your request and confirm a time slot.",
       });
+
+      dispatchInspectionEvent({
+        inspectionId: l.id,
+        recipientId: user.id,
+        listingTitle: l.title,
+        status: "pending",
+        preferredDate: preferredDate || null,
+        isHostRecipient: false,
+      });
+
       setIsInspectionOpen(false);
       setPreferredDate("");
       setPreferredTimeSlot("afternoon");
@@ -411,9 +422,9 @@ function ListingDetail() {
                 <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">About {l.lodgeProfile.name}</h2>
                 {l.lodgeProfile.description && <p className="mt-2 text-sm leading-relaxed text-foreground/90">{l.lodgeProfile.description}</p>}
                 <div className="mt-3 grid grid-cols-3 gap-2 sm:gap-3">
-                  {[["Front of lodge", l.lodgeProfile.frontPhotoUrl], ["Compound", l.lodgeProfile.compoundPhotoUrl], ["Lobby", l.lodgeProfile.lobbyPhotoUrl]].map(([label, url]) => (
+                  {([["Front of lodge", l.lodgeProfile.frontPhotoUrl], ["Compound", l.lodgeProfile.compoundPhotoUrl], ["Lobby", l.lodgeProfile.lobbyPhotoUrl]] as [string, string | null | undefined][]).map(([label, url]) => (
                     <figure key={label}>
-                      <img src={url} alt={`${l.lodgeProfile!.name} ${label.toLowerCase()}`} className="aspect-[4/3] w-full rounded-lg object-cover" />
+                      <img src={url ?? ""} alt={`${l.lodgeProfile!.name} ${label.toLowerCase()}`} className="aspect-[4/3] w-full rounded-lg object-cover" />
                       <figcaption className="mt-1 text-center text-[10px] text-muted-foreground sm:text-xs">{label}</figcaption>
                     </figure>
                   ))}

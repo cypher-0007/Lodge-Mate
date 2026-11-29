@@ -153,4 +153,114 @@ The frontend is complete. The following backend checklist is recommended for the
    - Ensure the `listings` and `avatars` public buckets are created with public read policies.
 
 ---
+
+## 7. Notification System Implementation Status & Backend Handover Specification
+
+### 7.1 Notification UI Implemented and Verified
+The frontend notification subsystem is fully built, tested, and verified:
+1. **Authenticated Navigation Notification Bell**:
+   - Implemented in `src/components/notification-bell.tsx` and integrated into `src/components/site-header.tsx`.
+   - Displays real-time unread badge count (with `99+` ceiling) and destructive badge coloring.
+   - Accessible from both desktop navbar and mobile top header bar without requiring drawer expansion.
+   - Clicking opens a Radix Popover with unread counter, "Mark all read" quick-action, top-5 recent notification previews, category icons, timestamps, click-to-route navigation, and a direct link to the full Notification Centre.
+2. **Real-Time Notification Pop-up UI (Toast)**:
+   - Implemented in `src/components/notification-toast.tsx` using Sonner `toast.custom`.
+   - Displays category-specific brand icon, uppercase category tag, title, truncated body, relative time, and "View details" deep link.
+   - Features smart suppression: prevents duplicate popups via in-memory session deduplication, and automatically suppresses message notifications when the user is already viewing the target thread in `/messages`.
+3. **Dedicated Notification Centre (`/notifications`)**:
+   - Implemented in `src/routes/_authenticated/notifications.tsx`.
+   - Chronological grouping: automatic sectioning into **Today**, **This Week**, and **Earlier**.
+   - Dual-layer filtering: Status filter ("All updates" vs "Unread") and category pills ("All", "Inspections", "Messages", "Listings", "Verification", "Beta Lodges", "Announcements").
+   - Responsive card layouts with unread indicator badge, individual "Mark read" button, category icons, and empty states for caught-up and category-specific zero states.
+
+### 7.2 Frontend Event Integration Points Implemented
+Clean frontend event interfaces are established in `src/lib/notification-events.ts` and wired into user interaction flows:
+- **`dispatchInspectionEvent`**: Wired into student inspection booking (`src/routes/listings.$id.tsx`) and host inspection acceptance/decline (`src/routes/_authenticated/host.tsx`).
+- **`dispatchMessageEvent`**: Ready for in-app messaging dispatch.
+- **`dispatchListingModerationEvent`**: Ready for host listing moderation lifecycle events.
+- **`dispatchVerificationEvent`**: Ready for provider verification updates.
+- **`dispatchBetaPassEvent`**: Ready for Beta Access Pass activation and expiration alerts.
+
+### 7.3 Backend-Dependent Notification Delivery (Pending Handover)
+The following tasks are reserved for the backend team and do not block the frontend presentation:
+1. **Supabase `notifications` Table**:
+   - Execute the SQL migration to create `public.notifications` with schema: `id`, `recipient_id`, `category`, `title`, `body`, `href`, `is_read`, `created_at`, `metadata`.
+2. **Row-Level Security (RLS)**:
+   - Enforce recipient-only access: `SELECT` and `UPDATE` permitted only where `auth.uid() = recipient_id`.
+   - Restrict `INSERT` mutations to `service_role` and trusted PostgreSQL triggers.
+3. **Database Triggers**:
+   - Automated `AFTER INSERT OR UPDATE` trigger on `public.inspections` to generate student and host notifications.
+   - Automated trigger on `public.messages` to generate recipient notifications.
+   - Automated trigger on `public.listings` status changes.
+4. **Supabase Realtime Channel**:
+   - Enable replication for `public.notifications` to push incoming records to client listeners over WebSockets.
+
+---
+
+## 8. Account Verification Notification Workflow (Frontend Implementation & Event Contract)
+
+### 8.1 Overview & Architecture
+The account verification notification workflow provides instantaneous, role-aware in-app feedback when an administrator updates the verification status of a student, landlord, or independent agent.
+
+The implementation connects seamlessly into LodgeMate's existing notification architecture (`src/types/notifications.ts`, `src/lib/notifications-service.ts`, `src/lib/notification-events.ts`, `src/components/notification-toast.tsx`, `src/components/notification-bell.tsx`, and `/notifications`).
+
+### 8.2 Supported Verification Events & Exact Content
+
+All account verification notifications use `category: "verification"` and deep-link directly to `/profile`.
+
+| Event Type | Notification Title | Notification Body Copy | Deep-Link Destination |
+| :--- | :--- | :--- | :--- |
+| **Approved** | `Account Verified!` | `Your LodgeMate account has been successfully verified.` *(appends optional admin feedback if present)* | `/profile` |
+| **Rejected** | `Verification Requires Attention` | `Your account verification was not approved: [feedback]. Please review the feedback and submit the required information again.` | `/profile` |
+| **More Information Required** | `Additional Information Required` | `Please provide the additional information or documents required to complete your account verification: [feedback]` | `/profile` |
+| **Status Updated** | `Verification Status Updated` | `Your account verification status has been updated. Visit your profile to view current requirements.` | `/profile` |
+
+### 8.3 In-Repo Admin Verification Action Wiring
+During the audit of the frontend repository, an actual admin verification review queue was identified in `src/components/provider-verification-review-panel.tsx` (rendered inside `src/routes/_authenticated/admin.tsx`).
+
+This panel was updated to directly wire the notification workflow:
+1. **Approve Action**: Calls the `review_provider_verification` RPC with `_approve: true` and dispatches `dispatchVerificationEvent({ recipientId, status: "approved", accountType, destination: "/profile" })`.
+2. **Request More Info Action**: Validates that the administrator provided descriptive notes detailing what documents are needed, calls the RPC with review notes, and dispatches `dispatchVerificationEvent({ recipientId, status: "more_info_required", adminFeedback, accountType, destination: "/profile" })`.
+3. **Reject Action**: Calls the RPC with rejection rationale and dispatches `dispatchVerificationEvent({ recipientId, status: "rejected", adminFeedback, accountType, destination: "/profile" })`.
+
+### 8.4 External Admin Dashboard & Backend Handover Contract
+
+For external admin dashboards or backend edge functions, the event contract in `src/lib/notification-events.ts` exposes the following strongly-typed specification:
+
+```typescript
+export type VerificationEventStatus =
+  | "approved"
+  | "rejected"
+  | "more_info_required"
+  | "updated";
+
+export type VerificationAccountType = "student" | "landlord" | "agent" | "admin";
+
+export interface VerificationEventPayload {
+  /** Target user UUID (the affected account owner) */
+  recipientId: string;
+  /** Verification lifecycle transition */
+  status?: VerificationEventStatus;
+  /** Optional review remarks or document feedback from administrator */
+  adminFeedback?: string | null;
+  /** Role of the account owner (student | landlord | agent) */
+  accountType?: VerificationAccountType;
+  /** Navigation target when notification is clicked (defaults to /profile) */
+  destination?: string;
+}
+
+export function dispatchVerificationEvent(payload: VerificationEventPayload): void;
+```
+
+#### Distinguishing Account Verification from Listing Moderation
+- **Account Verification**: Uses category `"verification"`, identifier prefix `verification:account:${recipientId}:${status}:${timestamp}`, and metadata tag `{ verification_type: "account_verification" }`.
+- **Listing Moderation**: Uses category `"listing_moderation"`, identifier prefix `listing_moderation:${listingId}:${status}:${timestamp}`, and metadata tag `{ listing_id: "..." }`.
+
+### 8.5 User Experience Verification
+- **Toast Pop-Up**: Generated on dispatch with category shield icon, title, body, and "View details" button.
+- **Bell Unread Count**: Realtime count incremented; notification appears in top 5 previews of the bell popover.
+- **Notification Centre**: Filterable under both "All updates" and "Verification" category pill, with chronological grouping.
+- **Destination & Safe Areas**: Clicking the notification routes directly to `/profile`, where the account holder's verification status (Verified Student, Verified Provider, or Awaiting Verification) is prominently displayed.
+
+---
 *End of Final Frontend Regression Audit.*

@@ -26,6 +26,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 import { uploadOwnershipProof } from "@/lib/ownership-proof";
 import { uploadPublicListingMedia, uploadRoomVideo } from "@/lib/listing-media";
+import { dispatchInspectionEvent } from "@/lib/notification-events";
 
 export const Route = createFileRoute("/_authenticated/host")({
   head: () => ({
@@ -249,8 +250,8 @@ function HostPanel() {
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
-    const lodge = lodgeProfiles.data?.find((item) => item.id === selectedLodgeId);
-    if (!lodge) {
+    const lodge = providerType === "landlord" ? lodgeProfiles.data?.find((item) => item.id === selectedLodgeId) : null;
+    if (providerType === "landlord" && !lodge) {
       toast.error("Choose one of your lodge profiles first.");
       return;
     }
@@ -272,12 +273,12 @@ function HostPanel() {
       const uploadedVideoUrl = roomVideoFile ? await uploadRoomVideo(roomVideoFile, user.id) : null;
       const { error } = await supabase.from("listings").insert({
         owner_id: user.id,
-        lodge_profile_id: lodge.id,
+        lodge_profile_id: lodge?.id ?? null,
         title: form.title.trim(),
         kind: form.kind,
-        school: lodge.school,
-        area: lodge.area,
-        distance: lodge.distance,
+        school: lodge?.school ?? form.school,
+        area: lodge?.area ?? form.area.trim(),
+        distance: lodge?.distance ?? form.distance.trim(),
         price: Number(form.price) || 0,
         available_rooms: 1,
         room_location: roomLocation === "Other" ? roomLocationOther.trim() : roomLocation,
@@ -457,8 +458,22 @@ function HostPanel() {
 
   const setRequestStatus = async (id: string, status: string) => {
     const { error } = await supabase.from("inspections").update({ status }).eq("id", id);
-    if (error) toast.error(error.message);
-    else void qc.invalidateQueries({ queryKey: ["host-inspections"] });
+    if (error) {
+      toast.error(error.message);
+    } else {
+      void qc.invalidateQueries({ queryKey: ["host-inspections"] });
+      const targetReq = requests.data?.find((r) => r.id === id);
+      if (targetReq && user) {
+        dispatchInspectionEvent({
+          inspectionId: id,
+          recipientId: user.id,
+          listingTitle: targetReq.listings?.title || "Accommodation space",
+          status: status === "confirmed" ? "confirmed" : "declined",
+          preferredDate: targetReq.preferred_date,
+          isHostRecipient: true,
+        });
+      }
+    }
   };
 
   // Helper to build field props for the create form
@@ -521,7 +536,8 @@ function HostPanel() {
         subtitle={panelSubtitle}
         badge={roleLabel}
       >
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className={`grid gap-6 ${providerType === "landlord" ? "lg:grid-cols-2" : ""}`}>
+          {providerType === "landlord" && <>
           <Panel title="Create a lodge profile" description="Add this property once. Its front, compound, lobby photos and ownership proof stay with the lodge profile.">
             <form className="space-y-4" onSubmit={createLodgeProfile}>
               <div>
@@ -553,7 +569,7 @@ function HostPanel() {
                 ))}
               </div>
               <div>
-                <Label htmlFor="lodge-proof">{providerType === "agent" ? "Ownership or management authorization for this lodge" : "Ownership proof for this lodge"}</Label>
+                <Label htmlFor="lodge-proof">Ownership proof for this lodge</Label>
                 <Input key={`proof-${lodgePhotoInputVersion}`} id="lodge-proof" className="mt-2" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required onChange={(e) => setLodgeProof(e.target.files?.[0] ?? null)} />
                 <p className="mt-1 text-xs text-muted-foreground">Submitted once per lodge profile for private review.</p>
               </div>
@@ -573,17 +589,23 @@ function HostPanel() {
               ))}</ul> : <p className="mt-2 text-sm text-muted-foreground">Add a lodge profile before posting an opening.</p>}
             </div>
           </Panel>
+          </>}
 
           <div className="space-y-6">
-            <Panel title="Post an available room" description="Choose a lodge profile, then describe the specific opening. Ownership proof is already attached to the lodge profile.">
+            <Panel title={providerType === "agent" ? "Post a property listing" : "Post an available room"} description={providerType === "agent" ? "Submit each available space with its location and photos. You can list properties from different areas without creating lodge profiles." : "Choose a lodge profile, then describe the specific opening. Ownership proof is already attached to the lodge profile."}>
               <form className="space-y-4" onSubmit={create}>
-                <div>
+                {providerType === "landlord" && <div>
                   <Label htmlFor="opening-lodge">Lodge profile</Label>
                   <select id="opening-lodge" className="mt-2 h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={selectedLodgeId} onChange={(e) => setSelectedLodgeId(e.target.value)} required>
                     <option value="">Choose a lodge</option>
                     {lodgeProfiles.data?.map((lodge) => <option key={lodge.id} value={lodge.id}>{lodge.name} · {lodge.area} ({lodge.status})</option>)}
                   </select>
-                </div>
+                </div>}
+                {providerType === "agent" && <div className="grid grid-cols-2 gap-3">
+                  <div><Label htmlFor="agent-school">Nearest school</Label><select id="agent-school" className="mt-2 h-10 w-full rounded-md border border-input bg-background px-3 text-sm" {...createField("school")}><option value="MOUAU">MOUAU (Umudike)</option><option value="ABSU">ABSU (Uturu)</option></select></div>
+                  <div><Label htmlFor="agent-area">Area / landmark</Label><Input id="agent-area" className="mt-2" required {...createField("area")} /></div>
+                  <div><Label htmlFor="agent-distance">Distance from campus</Label><Input id="agent-distance" className="mt-2" placeholder="6 min walk" {...createField("distance")} /></div>
+                </div>}
                 <div className="grid grid-cols-2 gap-3">
                   <div><Label htmlFor="opening-title">Room / unit title</Label><Input id="opening-title" className="mt-2" placeholder="Self-contained room" required {...createField("title")} /></div>
                   <div><Label htmlFor="opening-kind">Space type</Label><select id="opening-kind" className="mt-2 h-10 w-full rounded-md border border-input bg-background px-3 text-sm" {...createField("kind")}><option value="Full lodge">Room / unit</option><option value="Bedspace">Bedspace</option></select></div>
@@ -599,7 +621,7 @@ function HostPanel() {
                   <div><Label htmlFor="room-video-file">Upload room video (optional)</Label><Input key={roomVideoInputVersion} id="room-video-file" className="mt-2 px-2 py-2 text-xs" type="file" accept="video/mp4,video/webm,video/quicktime" onChange={(e) => setRoomVideoFile(e.target.files?.[0] ?? null)} /><p className="mt-1 text-xs text-muted-foreground">MP4, WebM or MOV · max 50 MB</p></div>
                   <div><Label htmlFor="room-video">Or paste a video link</Label><Input id="room-video" className="mt-2" type="url" placeholder="https://…" value={roomVideoUrl} onChange={(e) => setRoomVideoUrl(e.target.value)} /></div>
                 </div>
-                <Button type="submit" disabled={busy || !lodgeProfiles.data?.length}>{busy ? "Submitting…" : "Submit room opening"}</Button>
+                <Button type="submit" disabled={busy || (providerType === "landlord" && !lodgeProfiles.data?.length)}>{busy ? "Submitting…" : providerType === "agent" ? "Submit listing" : "Submit room opening"}</Button>
               </form>
             </Panel>
             {/* ── My listings ───────────────────────────────────────────── */}

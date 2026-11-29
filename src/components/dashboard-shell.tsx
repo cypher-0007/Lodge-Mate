@@ -34,9 +34,9 @@ export function DashboardShell({
       <SiteHeader />
       <main className="flex-1">
         <div className="border-b border-border bg-warm">
-          <div className="mx-auto max-w-6xl px-5 py-9">
-            <h1 className="font-display text-3xl font-bold tracking-tight">{title}</h1>
-            <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{subtitle}</p>
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-6 sm:py-9">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">{title}</h1>
+            <p className="mt-2 max-w-2xl text-xs sm:text-sm text-muted-foreground">{subtitle}</p>
             {badge && (
               <span className="mt-2 inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
                 {badge}
@@ -47,7 +47,7 @@ export function DashboardShell({
                 Your account has been suspended. Contact support to appeal.
               </p>
             )}
-            <nav className="mt-6 flex flex-wrap gap-2">
+            <nav className="mt-5 sm:mt-6 flex flex-wrap gap-2">
               {tabs
                 .filter((t) => t.show)
                 .map((t) => (
@@ -66,7 +66,7 @@ export function DashboardShell({
             </nav>
           </div>
         </div>
-        <div className="mx-auto max-w-6xl px-5 py-10">{children}</div>
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-6 sm:py-10">{children}</div>
       </main>
       <SiteFooter />
     </div>
@@ -85,10 +85,10 @@ export function Panel({
   children: ReactNode;
 }) {
   return (
-    <section className={`rounded-2xl border border-border bg-card p-6 shadow-sm ${className}`}>
-      <h2 className="font-display text-lg font-semibold">{title}</h2>
-      {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
-      <div className="mt-5">{children}</div>
+    <section className={`rounded-2xl border border-border bg-card p-4 sm:p-6 shadow-xs ${className}`}>
+      <h2 className="font-display text-base sm:text-lg font-semibold text-foreground">{title}</h2>
+      {description && <p className="mt-1 text-xs sm:text-sm text-muted-foreground leading-relaxed">{description}</p>}
+      <div className="mt-4 sm:mt-5">{children}</div>
     </section>
   );
 }

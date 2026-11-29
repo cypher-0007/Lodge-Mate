@@ -79,9 +79,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Email signups that required confirmation may not have had a session
     // when the signup form first ran. Reconcile the intended provider role
     // from the confirmed user's metadata on their next authenticated load.
-    const metadata = user.user_metadata ?? {};
-    const metadataProvider = metadata.provider_type;
-    const metadataRole = metadata.role;
+    const metadata = (user.user_metadata ?? {}) as Record<string, any>;
+    const metadataProvider = metadata["provider_type"];
+    const metadataRole = metadata["role"];
     const intendedRole =
       metadataRole === "landlord" || metadataProvider === "agent" || metadataProvider === "landlord"
         ? "landlord"

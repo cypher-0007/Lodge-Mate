@@ -27,10 +27,21 @@ import {
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/messages")({
-  validateSearch: (search: Record<string, unknown>): { conversation_id?: string | undefined } => ({
-    conversation_id:
-      typeof search["conversation_id"] === "string" ? search["conversation_id"] : undefined,
-  }),
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { conversation_id?: string | undefined; c?: string | undefined } => {
+    const resolvedId =
+      typeof search["conversation_id"] === "string" && search["conversation_id"].trim()
+        ? search["conversation_id"].trim()
+        : typeof search["c"] === "string" && search["c"].trim()
+        ? search["c"].trim()
+        : undefined;
+
+    return {
+      conversation_id: resolvedId,
+      c: resolvedId,
+    };
+  },
   head: () => ({
     meta: [
       { title: "Messages — LodgeMate" },

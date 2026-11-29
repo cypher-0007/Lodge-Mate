@@ -243,9 +243,9 @@ export function Auth() {
       const { data: userData } = await supabase.auth.getUser();
       const user = userData.user;
       if (user) {
-        const metadata = user.user_metadata ?? {};
-        const metadataProvider = metadata.provider_type;
-        const metadataRole = metadata.role;
+        const metadata = (user.user_metadata ?? {}) as Record<string, any>;
+        const metadataProvider = metadata["provider_type"];
+        const metadataRole = metadata["role"];
         const intendedRole =
           metadataRole === "landlord" || metadataProvider === "agent" || metadataProvider === "landlord"
             ? "landlord"
@@ -387,7 +387,7 @@ export function Auth() {
         });
 
         if (error) {
-          const { data: isDeletedEmail } = await supabase.rpc("is_account_email_reserved", {
+          const { data: isDeletedEmail } = await (supabase.rpc as any)("is_account_email_reserved", {
             _email: form.email.trim().toLowerCase(),
           });
           if (isDeletedEmail === true) {

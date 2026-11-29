@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatusPill } from "@/components/dashboard-shell";
 import { supabase } from "@/integrations/supabase/client";
+import { dispatchVerificationEvent, type VerificationEventStatus } from "@/lib/notification-events";
 
 type ReviewRequest = {
   id: string;
@@ -62,21 +63,61 @@ export function ProviderVerificationReviewPanel() {
     setBusyId(null);
   };
 
-  const review = async (request: ReviewRequest, approve: boolean) => {
+  const review = async (
+    request: ReviewRequest,
+    action: "approve" | "reject" | "request_info"
+  ) => {
+    const isApprove = action === "approve";
+    const note = notes[request.id]?.trim() || null;
+
+    if (action === "request_info" && !note) {
+      toast.error("Please add a note explaining what additional info or documents are needed.");
+      return;
+    }
+
     setBusyId(request.id);
     const { error } = await (supabase as any).rpc("review_provider_verification", {
       _request_id: request.id,
-      _approve: approve,
-      _review_note: notes[request.id] ?? null,
+      _approve: isApprove,
+      _review_note: note,
     });
     setBusyId(null);
     if (error) {
       toast.error(error.message);
       return;
     }
-    toast.success(approve ? "Provider verified" : "Application rejected", {
-      description: approve ? "The provider badge is active and listing access is enabled." : "The provider can correct their evidence and apply again.",
+
+    const eventStatus: VerificationEventStatus =
+      action === "approve"
+        ? "approved"
+        : action === "request_info"
+        ? "more_info_required"
+        : "rejected";
+
+    // Dispatch the in-app notification event for the affected account owner
+    dispatchVerificationEvent({
+      recipientId: request.user_id,
+      status: eventStatus,
+      adminFeedback: note,
+      accountType: request.provider_type,
+      destination: "/profile",
     });
+
+    toast.success(
+      action === "approve"
+        ? "Provider verified"
+        : action === "request_info"
+        ? "Additional documents requested"
+        : "Application rejected",
+      {
+        description:
+          action === "approve"
+            ? "The provider badge is active and the account verified notification was sent."
+            : action === "request_info"
+            ? "Notification delivered to the provider requesting further documentation."
+            : "The provider received a notification with your rejection feedback.",
+      }
+    );
     await qc.invalidateQueries({ queryKey: ["provider-verification-review-queue"] });
     await qc.invalidateQueries({ queryKey: ["admin-users"] });
   };
@@ -127,8 +168,15 @@ export function ProviderVerificationReviewPanel() {
                     placeholder="Optional note for the provider"
                   />
                   <div className="flex flex-wrap gap-2">
-                    <Button size="sm" disabled={busyId === request.id} onClick={() => void review(request, true)}>Approve provider</Button>
-                    <Button size="sm" variant="destructive" disabled={busyId === request.id} onClick={() => void review(request, false)}>Reject application</Button>
+                    <Button size="sm" disabled={busyId === request.id} onClick={() => void review(request, "approve")}>
+                      Approve provider
+                    </Button>
+                    <Button size="sm" variant="outline" disabled={busyId === request.id} onClick={() => void review(request, "request_info")}>
+                      Request more info
+                    </Button>
+                    <Button size="sm" variant="destructive" disabled={busyId === request.id} onClick={() => void review(request, "reject")}>
+                      Reject application
+                    </Button>
                   </div>
                 </div>
               </li>

@@ -104,7 +104,14 @@ export function getSafeReturnUrl(targetUrl: string | null | undefined): string {
       clean.startsWith("/browse") ||
       clean.startsWith("/messages") ||
       clean.startsWith("/dashboard") ||
-      clean.startsWith("/host"))
+      clean.startsWith("/host") ||
+      clean.startsWith("/notifications") ||
+      clean.startsWith("/profile") ||
+      clean.startsWith("/verify-provider") ||
+      clean.startsWith("/inspections") ||
+      clean.startsWith("/beta-lodges") ||
+      clean.startsWith("/contact") ||
+      clean.startsWith("/admin"))
   ) {
     return clean;
   }
