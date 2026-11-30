@@ -514,23 +514,23 @@ function Browse() {
                 <div
                   role="tablist"
                   aria-label="Browse scope"
-                  className="grid w-full grid-cols-2 gap-1 rounded-xl border border-border/70 bg-muted/50 p-1 sm:inline-flex sm:w-auto sm:gap-1.5"
+                  className="grid w-full grid-cols-2 gap-1.5 rounded-xl border border-border/70 bg-muted/50 p-1 sm:inline-flex sm:w-auto sm:gap-2"
                 >
                   <button
                     type="button"
                     role="tab"
                     aria-selected={searchScope === "listings"}
                     onClick={() => setSearchScope("listings")}
-                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-semibold transition-all sm:px-3.5 sm:text-xs ${
+                    className={`flex h-10 w-full items-center justify-center gap-1 min-[360px]:gap-1.5 rounded-lg px-2 text-[11px] min-[390px]:text-xs font-semibold transition-all sm:h-9 sm:w-auto sm:px-3.5 ${
                       searchScope === "listings"
                         ? "bg-primary text-primary-foreground shadow-xs"
                         : "text-muted-foreground hover:bg-background/80 hover:text-foreground"
                     }`}
                   >
                     <Home className="h-3.5 w-3.5 shrink-0" />
-                    <span className="whitespace-nowrap">Accommodation</span>
+                    <span className="truncate">Accommodation</span>
                     <span
-                      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums ${
                         searchScope === "listings"
                           ? "bg-primary-foreground/20 text-primary-foreground"
                           : "bg-muted text-muted-foreground border border-border/40"
@@ -545,16 +545,16 @@ function Browse() {
                     role="tab"
                     aria-selected={searchScope === "providers"}
                     onClick={() => setSearchScope("providers")}
-                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-semibold transition-all sm:px-3.5 sm:text-xs ${
+                    className={`flex h-10 w-full items-center justify-center gap-1 min-[360px]:gap-1.5 rounded-lg px-2 text-[11px] min-[390px]:text-xs font-semibold transition-all sm:h-9 sm:w-auto sm:px-3.5 ${
                       searchScope === "providers"
                         ? "bg-primary text-primary-foreground shadow-xs"
                         : "text-muted-foreground hover:bg-background/80 hover:text-foreground"
                     }`}
                   >
                     <Users className="h-3.5 w-3.5 shrink-0" />
-                    <span className="whitespace-nowrap">Landlords &amp; Agents</span>
+                    <span className="truncate">Landlords &amp; Agents</span>
                     <span
-                      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums ${
                         searchScope === "providers"
                           ? "bg-primary-foreground/20 text-primary-foreground"
                           : "bg-muted text-muted-foreground border border-border/40"

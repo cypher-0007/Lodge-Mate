@@ -95,8 +95,10 @@ export function NotificationBell({
 
       <PopoverContent
         align="end"
+        side="bottom"
         sideOffset={8}
-        className="w-[calc(100vw-2rem)] sm:w-96 max-w-sm rounded-2xl border border-border bg-card p-0 shadow-2xl overflow-hidden"
+        collisionPadding={12}
+        className="w-[min(380px,calc(100vw-24px))] rounded-2xl border border-border bg-card p-0 shadow-2xl overflow-hidden z-50"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border/80 px-4 py-3 bg-muted/20">
@@ -123,7 +125,7 @@ export function NotificationBell({
         </div>
 
         {/* Content List */}
-        <div className="max-h-[340px] overflow-y-auto divide-y divide-border/50">
+        <div className="max-h-[min(380px,calc(100vh-180px))] overflow-y-auto divide-y divide-border/50">
           {isLoading ? (
             <div className="flex items-center justify-center gap-2 p-8 text-xs text-muted-foreground">
               <RefreshCw className="h-4 w-4 animate-spin text-primary" />
@@ -141,7 +143,7 @@ export function NotificationBell({
             </div>
           ) : (
             previewItems.map((item) => {
-              const isUnread = unreadIds.has(item.id);
+              const isUnread = !item.is_read || unreadIds.has(item.id);
               return (
                 <button
                   key={item.id}
@@ -152,25 +154,33 @@ export function NotificationBell({
                     isUnread ? "bg-primary/[0.035]" : "bg-transparent",
                   )}
                 >
-                  <NotificationIcon category={item.category} size="sm" className="mt-0.5" />
+                  <NotificationIcon category={item.category} size="sm" className="mt-0.5 shrink-0" />
 
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className={cn("text-xs truncate", isUnread ? "font-bold text-foreground" : "font-medium text-foreground/80")}>
+                    <div className="flex items-start justify-between gap-2">
+                      <p
+                        className={cn(
+                          "text-xs leading-snug line-clamp-2",
+                          isUnread ? "font-bold text-foreground" : "font-medium text-foreground/85",
+                        )}
+                      >
                         {item.title}
                       </p>
-                      <span className="text-[10px] text-muted-foreground shrink-0">
+                      <span className="text-[10px] text-muted-foreground shrink-0 mt-0.5 whitespace-nowrap">
                         {formatTimeAgo(item.created_at)}
                       </span>
                     </div>
 
-                    <p className="mt-0.5 text-[11px] text-muted-foreground line-clamp-2 leading-relaxed">
+                    <p className="mt-1 text-[11px] text-muted-foreground line-clamp-2 leading-relaxed">
                       {item.body}
                     </p>
                   </div>
 
                   {isUnread && (
-                    <span className="mt-1.5 h-2 w-2 rounded-full bg-primary shrink-0" aria-label="Unread" />
+                    <span
+                      className="mt-1 h-2 w-2 rounded-full bg-primary shrink-0 ring-2 ring-primary/20"
+                      aria-label="Unread notification"
+                    />
                   )}
                 </button>
               );
@@ -179,7 +189,7 @@ export function NotificationBell({
         </div>
 
         {/* Footer */}
-        <div className="border-t border-border/80 bg-muted/15 p-2 text-center">
+        <div className="border-t border-border/80 bg-muted/15 p-2 sm:p-2.5 text-center">
           <Button
             variant="ghost"
             size="sm"
