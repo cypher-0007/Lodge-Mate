@@ -81,7 +81,12 @@ function MessagesPage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
 
-  const { data: conversations = [], isLoading } = useConversationsQuery(user?.id);
+  const {
+    data: conversations = [],
+    isLoading,
+    isFetching,
+    isError: conversationsFailed,
+  } = useConversationsQuery(user?.id);
   const [activeConvId, setActiveConvId] = useState<string | null>(
     search.conversation_id ?? null
   );
@@ -146,7 +151,7 @@ function MessagesPage() {
 
             {/* Conversation List */}
             <div className="flex-1 overflow-y-auto divide-y divide-border/40">
-              {isLoading ? (
+              {isLoading || isFetching ? (
                 <div className="flex flex-col gap-3 p-4">
                   {[1, 2, 3].map((i) => (
                     <div key={i} className="flex items-start gap-3 animate-pulse">
@@ -157,6 +162,13 @@ function MessagesPage() {
                       </div>
                     </div>
                   ))}
+                </div>
+              ) : conversationsFailed ? (
+                <div className="px-5 py-12 text-center">
+                  <p className="text-sm font-semibold text-foreground">Couldn’t load your conversations</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Check your connection and refresh this page.
+                  </p>
                 </div>
               ) : conversations.length === 0 ? (
                 <div className="flex flex-col items-center justify-center gap-3 py-16 px-4 text-center">

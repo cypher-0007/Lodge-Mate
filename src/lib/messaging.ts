@@ -246,9 +246,8 @@ export function useConversationsQuery(userId: string | undefined) {
           .eq("user_id", userId!)
           .eq("archived", false);
 
-        if (pErr || !participantRows || participantRows.length === 0) {
-          return [];
-        }
+        if (pErr) throw pErr;
+        if (!participantRows || participantRows.length === 0) return [];
 
         const convIds = participantRows.map((p: any) => p.conversation_id);
 
@@ -258,7 +257,8 @@ export function useConversationsQuery(userId: string | undefined) {
           .in("id", convIds)
           .order("last_message_at", { ascending: false });
 
-        if (cErr || !convRows) return [];
+        if (cErr) throw cErr;
+        if (!convRows) return [];
 
         const [otherParticipantResult, messagesResult] = await Promise.all([
           client
@@ -348,11 +348,13 @@ export function useConversationsQuery(userId: string | undefined) {
             unreadCount: unreadByConversation.get(conversation.id) ?? 0,
           } as Conversation;
         });
-      } catch {
-        return [];
+      } catch (error) {
+        throw error;
       }
     },
-    staleTime: 1000 * 30,
+    // Conversation creation happens on another route; always refresh the inbox on entry.
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 }
 
