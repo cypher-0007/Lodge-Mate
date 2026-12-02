@@ -243,7 +243,8 @@ export function useConversationsQuery(userId: string | undefined) {
         const { data: participantRows, error: pErr } = await client
           .from("conversation_participants")
           .select("conversation_id, last_read_at")
-          .eq("user_id", userId!);
+          .eq("user_id", userId!)
+          .eq("archived", false);
 
         if (pErr || !participantRows || participantRows.length === 0) {
           return [];
@@ -258,7 +259,95 @@ export function useConversationsQuery(userId: string | undefined) {
           .order("last_message_at", { ascending: false });
 
         if (cErr || !convRows) return [];
-        return convRows as Conversation[];
+
+        const [otherParticipantResult, messagesResult] = await Promise.all([
+          client
+            .from("conversation_participants")
+            .select("conversation_id, user_id")
+            .in("conversation_id", convIds)
+            .neq("user_id", userId!),
+          client
+            .from("messages")
+            .select("conversation_id, sender_id, created_at")
+            .in("conversation_id", convIds)
+            .neq("sender_id", userId!),
+        ]);
+
+        const otherParticipants = otherParticipantResult.error
+          ? []
+          : (otherParticipantResult.data ?? []);
+        const otherUserIds = [...new Set(otherParticipants.map((p: any) => p.user_id))];
+        const listingIds = [...new Set(
+          convRows.map((conversation: any) => conversation.listing_id).filter(Boolean),
+        )];
+
+        const [profilesResult, listingsResult] = await Promise.all([
+          otherUserIds.length
+            ? client.from("profiles").select("id, full_name, provider_type").in("id", otherUserIds)
+            : Promise.resolve({ data: [], error: null }),
+          listingIds.length
+            ? client.from("listings").select("id, title, area, price, period").in("id", listingIds)
+            : Promise.resolve({ data: [], error: null }),
+        ]);
+
+        const profileById = new Map<string, any>(
+          (profilesResult.data ?? []).map((profile: any) => [profile.id, profile]),
+        );
+        const listingById = new Map<string, any>(
+          (listingsResult.data ?? []).map((listing: any) => [listing.id, listing]),
+        );
+        const participantByConversation = new Map<string, any>(
+          otherParticipants.map((participant: any) => [participant.conversation_id, participant]),
+        );
+        const lastReadByConversation = new Map<string, number>(
+          participantRows.map((participant: any) => [
+            participant.conversation_id,
+            new Date(participant.last_read_at).getTime(),
+          ]),
+        );
+        const unreadByConversation = new Map<string, number>();
+
+        if (!messagesResult.error) {
+          for (const message of messagesResult.data ?? []) {
+            const lastReadAt = lastReadByConversation.get(message.conversation_id) ?? 0;
+            if (new Date(message.created_at).getTime() > lastReadAt) {
+              unreadByConversation.set(
+                message.conversation_id,
+                (unreadByConversation.get(message.conversation_id) ?? 0) + 1,
+              );
+            }
+          }
+        }
+
+        return (convRows as any[]).map((conversation) => {
+          const otherParticipant = participantByConversation.get(conversation.id);
+          const profile = otherParticipant
+            ? profileById.get(otherParticipant.user_id)
+            : undefined;
+          const listing = conversation.listing_id
+            ? listingById.get(conversation.listing_id)
+            : undefined;
+          const providerType = profile?.provider_type?.toLowerCase();
+
+          return {
+            ...conversation,
+            otherParticipantId: otherParticipant?.user_id,
+            otherParticipantName: profile?.full_name?.trim() || undefined,
+            otherParticipantRole: providerType
+              ? providerType === "landlord" ? "Landlord" : providerType === "agent" ? "Agent" : providerType
+              : "Student",
+            listingTitle: listing?.title,
+            listingArea: listing?.area,
+            listingPrice: listing
+              ? `${new Intl.NumberFormat("en-NG", {
+                  style: "currency",
+                  currency: "NGN",
+                  maximumFractionDigits: 0,
+                }).format(listing.price)}${listing.period ? `/${listing.period.replace(/^per\s+/i, "")}` : ""}`
+              : undefined,
+            unreadCount: unreadByConversation.get(conversation.id) ?? 0,
+          } as Conversation;
+        });
       } catch {
         return [];
       }
@@ -386,6 +475,7 @@ export async function getOrCreateConversation(
 }
 
 export function useMarkConversationRead(conversationId: string | null, userId: string | undefined) {
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: async () => {
       if (!conversationId || !userId || isLocalDevPreview()) return;
@@ -399,6 +489,10 @@ export function useMarkConversationRead(conversationId: string | null, userId: s
       } catch {
         // silent fail on mark-read
       }
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["conversations", userId] });
+      qc.invalidateQueries({ queryKey: ["unread-count", userId] });
     },
   });
 }
