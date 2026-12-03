@@ -149,6 +149,19 @@ export interface Message {
   message_type: "text" | "system" | "inspection_prompt";
   metadata: Record<string, unknown>;
   created_at: string;
+  recipient_id?: string;
+  listing_id?: string | null;
+  is_read?: boolean;
+}
+
+export function getDirectRoomId(recipientId: string, listingId?: string | null): string {
+  return `dm:${recipientId}:${listingId ?? "none"}`;
+}
+
+function parseDirectRoomId(roomId: string): { peerId: string; listingId: string | null } | null {
+  const [prefix, peerId, rawListingId] = roomId.split(":");
+  if (prefix !== "dm" || !peerId) return null;
+  return { peerId, listingId: rawListingId && rawListingId !== "none" ? rawListingId : null };
 }
 
 // ============================================================
@@ -238,151 +251,149 @@ export function useConversationsQuery(userId: string | undefined) {
     enabled: !!userId,
     queryFn: async (): Promise<Conversation[]> => {
       if (isLocalDevPreview()) return MOCK_CONVERSATIONS;
+      const client = supabase as any;
+      const { data: rows, error } = await client
+        .from("direct_messages")
+        .select("*")
+        .or(`sender_id.eq.${userId},recipient_id.eq.${userId}`)
+        .order("created_at", { ascending: false })
+        .limit(500);
+      if (error) throw error;
+      if (!rows?.length) return [];
 
-      try {
-        const client = supabase as any;
-        const { data: participantRows, error: pErr } = await client
-          .from("conversation_participants")
-          .select("conversation_id, last_read_at")
-          .eq("user_id", userId!)
-          .eq("archived", false);
+      const peerIds = [...new Set((rows as any[]).map((row) =>
+        row.sender_id === userId ? row.recipient_id : row.sender_id,
+      ).filter(Boolean))];
+      const listingIds = [...new Set((rows as any[]).map((row) => row.listing_id).filter(Boolean))];
+      const [profilesResult, listingsResult] = await Promise.all([
+        peerIds.length
+          ? client.from("profiles").select("id, full_name, provider_type").in("id", peerIds)
+          : Promise.resolve({ data: [], error: null }),
+        listingIds.length
+          ? client.from("listings").select("id, title, area, price, period").in("id", listingIds)
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+      const profileById = new Map<string, any>((profilesResult.data ?? []).map((profile: any) => [profile.id, profile]));
+      const listingById = new Map<string, any>((listingsResult.data ?? []).map((listing: any) => [listing.id, listing]));
+      const grouped = new Map<string, { peerId: string; listingId: string | null; messages: any[] }>();
 
-        if (pErr) throw pErr;
-        if (!participantRows || participantRows.length === 0) return [];
-
-        const convIds = participantRows.map((p: any) => p.conversation_id);
-
-        const { data: convRows, error: cErr } = await client
-          .from("conversations")
-          .select("*")
-          .in("id", convIds)
-          .order("last_message_at", { ascending: false });
-
-        if (cErr) throw cErr;
-        if (!convRows) return [];
-
-        const [otherParticipantResult, messagesResult] = await Promise.all([
-          client
-            .from("conversation_participants")
-            .select("conversation_id, user_id")
-            .in("conversation_id", convIds)
-            .neq("user_id", userId!),
-          client
-            .from("messages")
-            .select("conversation_id, sender_id, created_at")
-            .in("conversation_id", convIds)
-            .neq("sender_id", userId!),
-        ]);
-
-        const otherParticipants = otherParticipantResult.error
-          ? []
-          : (otherParticipantResult.data ?? []);
-        const otherUserIds = [...new Set(otherParticipants.map((p: any) => p.user_id))];
-        const listingIds = [...new Set(
-          convRows.map((conversation: any) => conversation.listing_id).filter(Boolean),
-        )];
-
-        const [profilesResult, listingsResult] = await Promise.all([
-          otherUserIds.length
-            ? client.from("profiles").select("id, full_name, provider_type").in("id", otherUserIds)
-            : Promise.resolve({ data: [], error: null }),
-          listingIds.length
-            ? client.from("listings").select("id, title, area, price, period").in("id", listingIds)
-            : Promise.resolve({ data: [], error: null }),
-        ]);
-
-        const profileById = new Map<string, any>(
-          (profilesResult.data ?? []).map((profile: any) => [profile.id, profile]),
-        );
-        const listingById = new Map<string, any>(
-          (listingsResult.data ?? []).map((listing: any) => [listing.id, listing]),
-        );
-        const participantByConversation = new Map<string, any>(
-          otherParticipants.map((participant: any) => [participant.conversation_id, participant]),
-        );
-        const lastReadByConversation = new Map<string, number>(
-          participantRows.map((participant: any) => [
-            participant.conversation_id,
-            new Date(participant.last_read_at).getTime(),
-          ]),
-        );
-        const unreadByConversation = new Map<string, number>();
-
-        if (!messagesResult.error) {
-          for (const message of messagesResult.data ?? []) {
-            const lastReadAt = lastReadByConversation.get(message.conversation_id) ?? 0;
-            if (new Date(message.created_at).getTime() > lastReadAt) {
-              unreadByConversation.set(
-                message.conversation_id,
-                (unreadByConversation.get(message.conversation_id) ?? 0) + 1,
-              );
-            }
-          }
-        }
-
-        return (convRows as any[]).map((conversation) => {
-          const otherParticipant = participantByConversation.get(conversation.id);
-          const profile = otherParticipant
-            ? profileById.get(otherParticipant.user_id)
-            : undefined;
-          const listing = conversation.listing_id
-            ? listingById.get(conversation.listing_id)
-            : undefined;
-          const providerType = profile?.provider_type?.toLowerCase();
-
-          return {
-            ...conversation,
-            otherParticipantId: otherParticipant?.user_id,
-            otherParticipantName: profile?.full_name?.trim() || undefined,
-            otherParticipantRole: providerType
-              ? providerType === "landlord" ? "Landlord" : providerType === "agent" ? "Agent" : providerType
-              : "Student",
-            listingTitle: listing?.title,
-            listingArea: listing?.area,
-            listingPrice: listing
-              ? `${new Intl.NumberFormat("en-NG", {
-                  style: "currency",
-                  currency: "NGN",
-                  maximumFractionDigits: 0,
-                }).format(listing.price)}${listing.period ? `/${listing.period.replace(/^per\s+/i, "")}` : ""}`
-              : undefined,
-            unreadCount: unreadByConversation.get(conversation.id) ?? 0,
-          } as Conversation;
-        });
-      } catch (error) {
-        throw error;
+      for (const row of rows as any[]) {
+        const peerId = row.sender_id === userId ? row.recipient_id : row.sender_id;
+        if (!peerId) continue;
+        const id = getDirectRoomId(peerId, row.listing_id);
+        const group = grouped.get(id) ?? { peerId, listingId: row.listing_id ?? null, messages: [] };
+        group.messages.push(row);
+        grouped.set(id, group);
       }
+
+      return [...grouped.entries()].map(([id, group]) => {
+        const latest = group.messages[0];
+        const profile = profileById.get(group.peerId);
+        const listing = group.listingId ? listingById.get(group.listingId) : undefined;
+        const providerType = profile?.provider_type?.toLowerCase();
+        return {
+          id,
+          listing_id: group.listingId,
+          created_by: latest.sender_id,
+          last_message_at: latest.created_at,
+          last_message_snippet: latest.body,
+          created_at: latest.created_at,
+          updated_at: latest.created_at,
+          otherParticipantId: group.peerId,
+          otherParticipantName: profile?.full_name?.trim() ||
+            (latest.sender_id === group.peerId ? latest.sender_name : latest.recipient_name) || "Member",
+          otherParticipantRole: providerType === "agent" ? "Agent" : providerType === "landlord" ? "Landlord" : "Student",
+          listingTitle: listing?.title,
+          listingArea: listing?.area,
+          listingPrice: listing
+            ? `${new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(listing.price)}${listing.period ? `/${listing.period.replace(/^per\s+/i, "")}` : ""}`
+            : undefined,
+          unreadCount: group.messages.filter((message: any) => message.recipient_id === userId && !message.is_read).length,
+        } as Conversation;
+      }).sort((a, b) => Date.parse(b.last_message_at) - Date.parse(a.last_message_at));
     },
-    // Conversation creation happens on another route; always refresh the inbox on entry.
     staleTime: 0,
     refetchOnMount: "always",
+    refetchInterval: 5000,
+  });
+}
+export function useLegacyConversationQuery(conversationId: string | undefined, userId: string | undefined) {
+  return useQuery({
+    queryKey: ["legacy-conversation", conversationId, userId],
+    enabled: !!conversationId && !!userId && !conversationId.startsWith("dm:") && !isLocalDevPreview(),
+    queryFn: async (): Promise<Conversation | null> => {
+      if (!conversationId || !userId || isLocalDevPreview()) return null;
+      const client = supabase as any;
+      const { data, error } = await client
+        .from("direct_messages")
+        .select("*")
+        .eq("legacy_conversation_id", conversationId)
+        .or(`sender_id.eq.${userId},recipient_id.eq.${userId}`)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) return null;
+      const peerId = data.sender_id === userId ? data.recipient_id : data.sender_id;
+      const roomId = getDirectRoomId(peerId, data.listing_id);
+      const [{ data: profile }, { data: listing }] = await Promise.all([
+        client.from("profiles").select("full_name, provider_type").eq("id", peerId).maybeSingle(),
+        data.listing_id
+          ? client.from("listings").select("id, title, area, price, period").eq("id", data.listing_id).maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]);
+      return {
+        id: roomId,
+        listing_id: data.listing_id,
+        created_by: data.sender_id,
+        last_message_at: data.created_at,
+        last_message_snippet: data.body,
+        created_at: data.created_at,
+        updated_at: data.created_at,
+        otherParticipantId: peerId,
+        otherParticipantName: profile?.full_name?.trim() || (data.sender_id === peerId ? data.sender_name : data.recipient_name),
+        otherParticipantRole: profile?.provider_type === "agent" ? "Agent" : profile?.provider_type === "landlord" ? "Landlord" : "Student",
+        listingTitle: listing?.title,
+        listingArea: listing?.area,
+      };
+    },
   });
 }
 
-export function useMessagesQuery(conversationId: string | null) {
+export function useMessagesQuery(conversationId: string | null, userId?: string) {
   return useQuery({
     queryKey: ["messages", conversationId],
-    enabled: !!conversationId && !conversationId.startsWith("pending:"),
+    enabled: !!conversationId && !!userId,
     queryFn: async (): Promise<Message[]> => {
-      if (!conversationId || conversationId.startsWith("pending:")) return [];
+      if (!conversationId || !userId) return [];
       if (isLocalDevPreview()) {
         return MOCK_MESSAGES[conversationId] ?? [];
       }
 
-      try {
-        const client = supabase as any;
-        const { data, error } = await client
-          .from("messages")
-          .select("*")
-          .eq("conversation_id", conversationId)
-          .order("created_at", { ascending: true });
-
-        if (error) throw error;
-        if (!data) return [];
-        return data as Message[];
-      } catch (error) {
-        throw error;
-      }
+      const room = parseDirectRoomId(conversationId);
+      if (!room) return [];
+      const client = supabase as any;
+      let request = client
+        .from("direct_messages")
+        .select("*")
+        .or(`and(sender_id.eq.${userId},recipient_id.eq.${room.peerId}),and(sender_id.eq.${room.peerId},recipient_id.eq.${userId})`);
+      request = room.listingId
+        ? request.eq("listing_id", room.listingId)
+        : request.is("listing_id", null);
+      const { data, error } = await request.order("created_at", { ascending: true });
+      if (error) throw error;
+      return (data ?? []).map((row: any) => ({
+        id: row.id,
+        conversation_id: conversationId,
+        sender_id: row.sender_id,
+        recipient_id: row.recipient_id,
+        listing_id: row.listing_id,
+        content: row.body,
+        message_type: "text",
+        metadata: {},
+        created_at: row.created_at,
+        is_read: row.is_read,
+      } as Message));
     },
     staleTime: 0,
     refetchInterval: 5000,
@@ -398,15 +409,14 @@ export function useUnreadCountQuery(userId: string | undefined) {
       if (isLocalDevPreview()) {
         return MOCK_CONVERSATIONS.reduce((acc, c) => acc + (c.unreadCount ?? 0), 0);
       }
-
-      try {
-        const client = supabase as any;
-        const { data, error } = await client.rpc("get_total_unread_messages_count");
-        if (error) return 0;
-        return Number(data ?? 0);
-      } catch {
-        return 0;
-      }
+      const client = supabase as any;
+      const { count, error } = await client
+        .from("direct_messages")
+        .select("id", { count: "exact", head: true })
+        .eq("recipient_id", userId)
+        .eq("is_read", false);
+      if (error) throw error;
+      return count ?? 0;
     },
     refetchInterval: 15000,
     staleTime: 10000,
@@ -420,21 +430,27 @@ export function useSendMessageMutation(conversationId: string | null) {
       content,
       senderId,
       recipientId,
+      recipientName,
       listingId,
     }: {
       content: string;
       senderId: string;
       recipientId?: string;
+      recipientName?: string;
       listingId?: string | null;
     }): Promise<string> => {
       if (!content.trim()) throw new Error("Write a message before sending");
 
       if (isLocalDevPreview()) {
-        const targetConversationId = conversationId ?? "mock-conv-1";
+        const room = conversationId ? parseDirectRoomId(conversationId) : null;
+        const targetConversationId = conversationId ??
+          (recipientId ? getDirectRoomId(recipientId, listingId) : "mock-conv-1");
         const newMsg: Message = {
           id: `msg-${Date.now()}`,
           conversation_id: targetConversationId,
           sender_id: senderId,
+          recipient_id: recipientId ?? room?.peerId,
+          listing_id: listingId ?? room?.listingId,
           content: content.trim(),
           message_type: "text",
           metadata: {},
@@ -449,26 +465,18 @@ export function useSendMessageMutation(conversationId: string | null) {
       }
 
       const client = supabase as any;
-      if (!conversationId) {
-        if (!recipientId) throw new Error("Choose someone to message first");
-        const { data, error } = await client.rpc("send_message_to_user", {
-          _recipient_id: recipientId,
-          _listing_id: listingId ?? null,
-          _content: content.trim(),
-        });
-        if (error) throw error;
-        return data as string;
-      }
-
-      const { error } = await client.from("messages").insert({
-        conversation_id: conversationId,
-        sender_id: senderId,
-        content: content.trim(),
-        message_type: "text",
-        metadata: {},
+      const room = conversationId ? parseDirectRoomId(conversationId) : null;
+      const targetRecipientId = recipientId ?? room?.peerId;
+      const targetListingId = listingId ?? room?.listingId ?? null;
+      if (!targetRecipientId) throw new Error("Choose someone to message first");
+      const { error } = await client.rpc("send_direct_message", {
+        _recipient_id: targetRecipientId,
+        _listing_id: targetListingId,
+        _recipient_name: recipientName || "Member",
+        _body: content.trim(),
       });
       if (error) throw error;
-      return conversationId;
+      return getDirectRoomId(targetRecipientId, targetListingId);
     },
     onSuccess: (createdConversationId) => {
       qc.invalidateQueries({ queryKey: ["messages", createdConversationId] });
@@ -476,24 +484,6 @@ export function useSendMessageMutation(conversationId: string | null) {
       qc.invalidateQueries({ queryKey: ["unread-count"] });
     },
   });
-}
-
-export async function getOrCreateConversation(
-  recipientId: string,
-  listingId?: string | null
-): Promise<string> {
-  if (isLocalDevPreview()) {
-    return "mock-conv-1";
-  }
-
-  const client = supabase as any;
-  const { data, error } = await client.rpc("get_or_create_conversation", {
-    _recipient_id: recipientId,
-    _listing_id: listingId ?? null,
-  });
-
-  if (error) throw error;
-  return data as string;
 }
 
 /** Resolve a saved message intent after authentication and open its conversation. */
@@ -522,16 +512,20 @@ export function useMarkConversationRead(conversationId: string | null, userId: s
   return useMutation({
     mutationFn: async () => {
       if (!conversationId || !userId || isLocalDevPreview()) return;
-      try {
-        const client = supabase as any;
-        await client
-          .from("conversation_participants")
-          .update({ last_read_at: new Date().toISOString() })
-          .eq("conversation_id", conversationId)
-          .eq("user_id", userId);
-      } catch {
-        // silent fail on mark-read
-      }
+      const room = parseDirectRoomId(conversationId);
+      if (!room) return;
+      const client = supabase as any;
+      let request = client
+        .from("direct_messages")
+        .update({ is_read: true })
+        .eq("recipient_id", userId)
+        .eq("sender_id", room.peerId)
+        .eq("is_read", false);
+      request = room.listingId
+        ? request.eq("listing_id", room.listingId)
+        : request.is("listing_id", null);
+      const { error } = await request;
+      if (error) throw error;
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["conversations", userId] });

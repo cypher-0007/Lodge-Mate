@@ -2,8 +2,6 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
   Building2,
-  CalendarCheck,
-  CheckCircle2,
   ExternalLink,
   MessageCircle,
   Send,
@@ -19,7 +17,9 @@ import { useAuth } from "@/lib/auth-context";
 import {
   type Conversation,
   type Message,
+  getDirectRoomId,
   useConversationsQuery,
+  useLegacyConversationQuery,
   useMarkConversationRead,
   useMessagesQuery,
   useSendMessageMutation,
@@ -97,13 +97,13 @@ function MessagesPage() {
   const {
     data: conversations = [],
     isLoading,
-    isFetching,
     isError: conversationsFailed,
     error: conversationsError,
     refetch: reloadConversations,
   } = useConversationsQuery(user?.id);
+  const { data: legacyConversation } = useLegacyConversationQuery(search.conversation_id, user?.id);
   const pendingId = search.recipient_id
-    ? `pending:${search.recipient_id}:${search.listing_id ?? ""}`
+    ? getDirectRoomId(search.recipient_id, search.listing_id)
     : null;
   const [activeConvId, setActiveConvId] = useState<string | null>(
     search.conversation_id ?? pendingId
@@ -146,14 +146,22 @@ function MessagesPage() {
       }
     : null;
   const activeConv = conversations.find((c) => c.id === activeConvId) ??
-    (activeConvId === pendingConversationId ? pendingConversation : null);
+    (activeConvId === pendingConversationId ? pendingConversation : null) ??
+    (search.conversation_id === activeConvId ? legacyConversation ?? null : null);
 
   const handleSelectConversation = (conv: Conversation) => {
     setActiveConvId(conv.id);
     setMobileView("thread");
     navigate({
       to: "/messages",
-      search: { conversation_id: conv.id },
+      search: {
+        conversation_id: conv.id,
+        recipient_id: conv.otherParticipantId,
+        recipient_name: conv.otherParticipantName,
+        recipient_role: conv.otherParticipantRole,
+        listing_id: conv.listing_id ?? undefined,
+        listing_title: conv.listingTitle,
+      },
       replace: true,
     });
   };
@@ -187,7 +195,7 @@ function MessagesPage() {
 
             {/* Conversation List */}
             <div className="flex-1 overflow-y-auto divide-y divide-border/40">
-              {isLoading || isFetching ? (
+              {isLoading ? (
                 <div className="flex flex-col gap-3 p-4">
                   {[1, 2, 3].map((i) => (
                     <div key={i} className="flex items-start gap-3 animate-pulse">
@@ -346,9 +354,9 @@ function ThreadPane({
   onBack: () => void;
   onConversationCreated: (conversationId: string) => void;
 }) {
-  const { data: messages = [], isLoading, isError: messagesFailed } = useMessagesQuery(conv.id);
-  const isPendingConversation = conv.id.startsWith("pending:");
-  const sendMessage = useSendMessageMutation(isPendingConversation ? null : conv.id);
+  const { data: messages = [], isLoading, isError: messagesFailed } = useMessagesQuery(conv.id, userId);
+  const isDirectRoom = conv.id.startsWith("dm:");
+  const sendMessage = useSendMessageMutation(isDirectRoom ? null : conv.id);
   const markRead = useMarkConversationRead(conv.id, userId);
   const [draft, setDraft] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -356,7 +364,7 @@ function ThreadPane({
 
   // Mark as read when thread opens or changes
   useEffect(() => {
-    if (!isPendingConversation) markRead.mutate();
+    markRead.mutate();
   }, [conv.id]);
 
   // Scroll to bottom on new messages
@@ -375,10 +383,11 @@ function ThreadPane({
       const conversationId = await sendMessage.mutateAsync({
         content,
         senderId: userId,
-        recipientId: isPendingConversation ? conv.otherParticipantId : undefined,
-        listingId: isPendingConversation ? conv.listing_id : undefined,
+        recipientId: isDirectRoom ? conv.otherParticipantId : undefined,
+        recipientName: isDirectRoom ? conv.otherParticipantName : undefined,
+        listingId: isDirectRoom ? conv.listing_id : undefined,
       });
-      if (isPendingConversation && conversationId) onConversationCreated(conversationId);
+      if (isDirectRoom && conversationId) onConversationCreated(conversationId);
     } catch {
       setDraft(content);
       textareaRef.current?.focus();
