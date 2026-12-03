@@ -9,6 +9,7 @@ import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 export interface MessageIntentPayload {
   intent: "message";
   listingId?: string | undefined;
+  listingTitle?: string | undefined;
   recipientId: string;
   recipientName: string;
   recipientRole: "landlord" | "agent" | "student";
@@ -361,9 +362,9 @@ export function useConversationsQuery(userId: string | undefined) {
 export function useMessagesQuery(conversationId: string | null) {
   return useQuery({
     queryKey: ["messages", conversationId],
-    enabled: !!conversationId,
+    enabled: !!conversationId && !conversationId.startsWith("pending:"),
     queryFn: async (): Promise<Message[]> => {
-      if (!conversationId) return [];
+      if (!conversationId || conversationId.startsWith("pending:")) return [];
       if (isLocalDevPreview()) {
         return MOCK_MESSAGES[conversationId] ?? [];
       }
@@ -418,31 +419,47 @@ export function useSendMessageMutation(conversationId: string | null) {
     mutationFn: async ({
       content,
       senderId,
+      recipientId,
+      listingId,
     }: {
       content: string;
       senderId: string;
-    }) => {
-      if (!conversationId) throw new Error("No active conversation");
+      recipientId?: string;
+      listingId?: string | null;
+    }): Promise<string> => {
+      if (!content.trim()) throw new Error("Write a message before sending");
 
       if (isLocalDevPreview()) {
+        const targetConversationId = conversationId ?? "mock-conv-1";
         const newMsg: Message = {
           id: `msg-${Date.now()}`,
-          conversation_id: conversationId,
+          conversation_id: targetConversationId,
           sender_id: senderId,
           content: content.trim(),
           message_type: "text",
           metadata: {},
           created_at: new Date().toISOString(),
         };
-        if (!MOCK_MESSAGES[conversationId]) {
-          MOCK_MESSAGES[conversationId] = [];
+        if (!MOCK_MESSAGES[targetConversationId]) {
+          MOCK_MESSAGES[targetConversationId] = [];
         }
-        MOCK_MESSAGES[conversationId]!.push(newMsg);
+        MOCK_MESSAGES[targetConversationId]!.push(newMsg);
         await new Promise((r) => setTimeout(r, 200));
-        return;
+        return targetConversationId;
       }
 
       const client = supabase as any;
+      if (!conversationId) {
+        if (!recipientId) throw new Error("Choose someone to message first");
+        const { data, error } = await client.rpc("send_message_to_user", {
+          _recipient_id: recipientId,
+          _listing_id: listingId ?? null,
+          _content: content.trim(),
+        });
+        if (error) throw error;
+        return data as string;
+      }
+
       const { error } = await client.from("messages").insert({
         conversation_id: conversationId,
         sender_id: senderId,
@@ -451,10 +468,12 @@ export function useSendMessageMutation(conversationId: string | null) {
         metadata: {},
       });
       if (error) throw error;
+      return conversationId;
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["messages", conversationId] });
+    onSuccess: (createdConversationId) => {
+      qc.invalidateQueries({ queryKey: ["messages", createdConversationId] });
       qc.invalidateQueries({ queryKey: ["conversations"] });
+      qc.invalidateQueries({ queryKey: ["unread-count"] });
     },
   });
 }
@@ -483,8 +502,18 @@ export async function openMessageIntent(
   navigate: (options: any) => unknown,
 ): Promise<boolean> {
   if (intent.intent !== "message") return false;
-  const conversationId = await getOrCreateConversation(intent.recipientId, intent.listingId);
-  await navigate({ to: "/messages", search: { conversation_id: conversationId } });
+  // Keep a new thread local until its first message is committed. This avoids
+  // filling the inbox with empty conversations when someone taps Message and leaves.
+  await navigate({
+    to: "/messages",
+    search: {
+      recipient_id: intent.recipientId,
+      recipient_name: intent.recipientName,
+      recipient_role: intent.recipientRole,
+      listing_id: intent.listingId,
+      listing_title: intent.listingTitle,
+    },
+  });
   return true;
 }
 

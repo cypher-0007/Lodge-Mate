@@ -30,7 +30,7 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAuth } from "@/lib/auth-context";
 import { isLocalDevPreview, useListingsQuery } from "@/lib/listings";
-import { getOrCreateConversation, saveMessageIntent } from "@/lib/messaging";
+import { saveMessageIntent } from "@/lib/messaging";
 import { type AccommodationProvider, useProvidersQuery } from "@/lib/providers";
 
 // ── Validated Search Parameter Types ──────────────────────────────────────────
@@ -471,15 +471,14 @@ function Browse() {
       return;
     }
 
-    try {
-      const convId = await getOrCreateConversation(provider.id, null);
-      navigate({
-        to: "/messages",
-        search: { conversation_id: convId },
-      });
-    } catch (err: any) {
-      toast.error(err?.message || "Unable to start conversation right now.");
-    }
+    navigate({
+      to: "/messages",
+      search: {
+        recipient_id: provider.id,
+        recipient_name: provider.fullName,
+        recipient_role: provider.providerType === "agent" ? "Agent" : "Landlord",
+      },
+    });
   };
 
   return (

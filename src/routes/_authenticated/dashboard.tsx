@@ -58,7 +58,7 @@ import { useSavedListingsQuery, useToggleSaveListing } from "@/lib/saved-listing
 import { useBetaLodgesConfig, useUserBetaAccess, useUserBetaPass } from "@/lib/beta-lodges";
 import { getFallbackImage } from "@/lib/listings";
 import { REPORT_REASONS } from "@/lib/moderation";
-import { consumeMessageIntent, getOrCreateConversation, getSafeReturnUrl, openMessageIntent } from "@/lib/messaging";
+import { consumeMessageIntent, getSafeReturnUrl, openMessageIntent } from "@/lib/messaging";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -643,15 +643,15 @@ function StudentDashboard() {
   };
 
   const handleChatWithStudent = async (studentId: string, listingId: string, studentName?: string) => {
-    try {
-      const convId = await getOrCreateConversation(studentId, listingId);
-      navigate({
-        to: "/messages",
-        search: { conversation_id: convId },
-      });
-    } catch (err: any) {
-      toast.error(err?.message || "Unable to open conversation right now.");
-    }
+    navigate({
+      to: "/messages",
+      search: {
+        recipient_id: studentId,
+        recipient_name: studentName ?? "Student",
+        recipient_role: "Student",
+        listing_id: listingId,
+      },
+    });
   };
 
   // Calculate Confirmed Inspections for Notification Banner

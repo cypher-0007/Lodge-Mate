@@ -33,7 +33,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 import { fetchListingById, getFallbackImage, isLocalDevPreview } from "@/lib/listings";
-import { getOrCreateConversation, saveInspectionIntent, saveMessageIntent } from "@/lib/messaging";
+import { saveInspectionIntent, saveMessageIntent } from "@/lib/messaging";
 import { REPORT_REASONS } from "@/lib/moderation";
 import { triggerGuestBookmarkPrompt, useSavedListingIds, useToggleSaveListing } from "@/lib/saved-listings";
 import { dispatchInspectionEvent } from "@/lib/notification-events";
@@ -172,6 +172,7 @@ function ListingDetail() {
       saveMessageIntent({
         intent: "message",
         listingId: l.id,
+        listingTitle: l.title,
         recipientId: l.ownerId || "mock-provider-1",
         recipientName: l.host.name,
         recipientRole: isPeerBedspace
@@ -202,15 +203,20 @@ function ListingDetail() {
       return;
     }
 
-    try {
-      const convId = await getOrCreateConversation(l.ownerId || "mock-provider-1", l.id);
-      navigate({
-        to: "/messages",
-        search: { conversation_id: convId },
-      });
-    } catch (err: any) {
-      toast.error(err?.message || "Unable to open conversation right now.");
-    }
+    navigate({
+      to: "/messages",
+      search: {
+        recipient_id: l.ownerId || "mock-provider-1",
+        recipient_name: l.host.name,
+        recipient_role: isPeerBedspace
+          ? "Student"
+          : l.host.role.toLowerCase().includes("agent")
+            ? "Agent"
+            : "Landlord",
+        listing_id: l.id,
+        listing_title: l.title,
+      },
+    });
   };
 
   const handleInspectionSubmit = async (e: React.FormEvent) => {

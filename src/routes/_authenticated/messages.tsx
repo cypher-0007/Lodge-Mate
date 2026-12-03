@@ -29,7 +29,15 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/_authenticated/messages")({
   validateSearch: (
     search: Record<string, unknown>,
-  ): { conversation_id?: string | undefined; c?: string | undefined } => {
+  ): {
+    conversation_id?: string;
+    c?: string;
+    recipient_id?: string;
+    recipient_name?: string;
+    recipient_role?: string;
+    listing_id?: string;
+    listing_title?: string;
+  } => {
     const resolvedId =
       typeof search["conversation_id"] === "string" && search["conversation_id"].trim()
         ? search["conversation_id"].trim()
@@ -40,6 +48,11 @@ export const Route = createFileRoute("/_authenticated/messages")({
     return {
       conversation_id: resolvedId,
       c: resolvedId,
+      recipient_id: typeof search["recipient_id"] === "string" ? search["recipient_id"] : undefined,
+      recipient_name: typeof search["recipient_name"] === "string" ? search["recipient_name"] : undefined,
+      recipient_role: typeof search["recipient_role"] === "string" ? search["recipient_role"] : undefined,
+      listing_id: typeof search["listing_id"] === "string" ? search["listing_id"] : undefined,
+      listing_title: typeof search["listing_title"] === "string" ? search["listing_title"] : undefined,
     };
   },
   head: () => ({
@@ -86,21 +99,27 @@ function MessagesPage() {
     isLoading,
     isFetching,
     isError: conversationsFailed,
+    error: conversationsError,
+    refetch: reloadConversations,
   } = useConversationsQuery(user?.id);
+  const pendingId = search.recipient_id
+    ? `pending:${search.recipient_id}:${search.listing_id ?? ""}`
+    : null;
   const [activeConvId, setActiveConvId] = useState<string | null>(
-    search.conversation_id ?? null
+    search.conversation_id ?? pendingId
   );
   const [mobileView, setMobileView] = useState<"list" | "thread">(
-    search.conversation_id ? "thread" : "list"
+    search.conversation_id || pendingId ? "thread" : "list"
   );
 
   // Sync URL param
   useEffect(() => {
-    if (search.conversation_id && search.conversation_id !== activeConvId) {
-      setActiveConvId(search.conversation_id);
+    const requestedId = search.conversation_id ?? pendingId;
+    if (requestedId && requestedId !== activeConvId) {
+      setActiveConvId(requestedId);
       setMobileView("thread");
     }
-  }, [search.conversation_id]);
+  }, [search.conversation_id, pendingId]);
 
   // Auto-select first conversation on desktop if none selected
   useEffect(() => {
@@ -110,7 +129,24 @@ function MessagesPage() {
     }
   }, [conversations, activeConvId]);
 
-  const activeConv = conversations.find((c) => c.id === activeConvId) ?? null;
+  const pendingConversationId = search.conversation_id ?? pendingId;
+  const pendingConversation: Conversation | null = pendingConversationId && search.recipient_id
+    ? {
+        id: pendingConversationId,
+        listing_id: search.listing_id ?? null,
+        created_by: user?.id ?? "",
+        last_message_at: new Date().toISOString(),
+        last_message_snippet: "",
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        otherParticipantId: search.recipient_id,
+        otherParticipantName: search.recipient_name,
+        otherParticipantRole: search.recipient_role,
+        listingTitle: search.listing_title,
+      }
+    : null;
+  const activeConv = conversations.find((c) => c.id === activeConvId) ??
+    (activeConvId === pendingConversationId ? pendingConversation : null);
 
   const handleSelectConversation = (conv: Conversation) => {
     setActiveConvId(conv.id);
@@ -164,11 +200,16 @@ function MessagesPage() {
                   ))}
                 </div>
               ) : conversationsFailed ? (
-                <div className="px-5 py-12 text-center">
+                <div className="flex flex-col items-center gap-3 px-5 py-12 text-center">
                   <p className="text-sm font-semibold text-foreground">Couldn’t load your conversations</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Check your connection and refresh this page.
+                  <p className="max-w-xs text-xs text-muted-foreground">
+                    {conversationsError instanceof Error
+                      ? conversationsError.message
+                      : "Check your connection and try again."}
                   </p>
+                  <Button variant="outline" size="sm" onClick={() => void reloadConversations()}>
+                    Try again
+                  </Button>
                 </div>
               ) : conversations.length === 0 ? (
                 <div className="flex flex-col items-center justify-center gap-3 py-16 px-4 text-center">
@@ -178,8 +219,7 @@ function MessagesPage() {
                   <div>
                     <p className="text-sm font-semibold text-foreground">No conversations yet</p>
                     <p className="text-xs text-muted-foreground leading-relaxed mt-1 max-w-[240px]">
-                      Ask questions about rooms, borehole water, or schedule visits by clicking
-                      "Message Host" on any listing.
+                      Browse rooms, choose a host or roommate, then tap Message to open a private chat.
                     </p>
                   </div>
                 </div>
@@ -259,6 +299,21 @@ function MessagesPage() {
                 conversation={activeConv}
                 userId={user?.id ?? ""}
                 onBack={() => setMobileView("list")}
+                onConversationCreated={(conversationId) => {
+                  setActiveConvId(conversationId);
+                  navigate({
+                    to: "/messages",
+                    search: {
+                      conversation_id: conversationId,
+                      recipient_id: activeConv.otherParticipantId,
+                      recipient_name: activeConv.otherParticipantName,
+                      recipient_role: activeConv.otherParticipantRole,
+                      listing_id: activeConv.listing_id ?? undefined,
+                      listing_title: activeConv.listingTitle,
+                    },
+                    replace: true,
+                  });
+                }}
               />
             ) : (
               <div className="hidden md:flex flex-col items-center justify-center flex-1 gap-4 text-center px-8">
@@ -284,13 +339,16 @@ function ThreadPane({
   conversation: conv,
   userId,
   onBack,
+  onConversationCreated,
 }: {
   conversation: Conversation;
   userId: string;
   onBack: () => void;
+  onConversationCreated: (conversationId: string) => void;
 }) {
   const { data: messages = [], isLoading, isError: messagesFailed } = useMessagesQuery(conv.id);
-  const sendMessage = useSendMessageMutation(conv.id);
+  const isPendingConversation = conv.id.startsWith("pending:");
+  const sendMessage = useSendMessageMutation(isPendingConversation ? null : conv.id);
   const markRead = useMarkConversationRead(conv.id, userId);
   const [draft, setDraft] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -298,7 +356,7 @@ function ThreadPane({
 
   // Mark as read when thread opens or changes
   useEffect(() => {
-    markRead.mutate();
+    if (!isPendingConversation) markRead.mutate();
   }, [conv.id]);
 
   // Scroll to bottom on new messages
@@ -314,7 +372,13 @@ function ThreadPane({
       textareaRef.current.style.height = "auto";
     }
     try {
-      await sendMessage.mutateAsync({ content, senderId: userId });
+      const conversationId = await sendMessage.mutateAsync({
+        content,
+        senderId: userId,
+        recipientId: isPendingConversation ? conv.otherParticipantId : undefined,
+        listingId: isPendingConversation ? conv.listing_id : undefined,
+      });
+      if (isPendingConversation && conversationId) onConversationCreated(conversationId);
     } catch {
       setDraft(content);
       textareaRef.current?.focus();
