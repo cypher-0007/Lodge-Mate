@@ -58,7 +58,7 @@ import { useSavedListingsQuery, useToggleSaveListing } from "@/lib/saved-listing
 import { useBetaLodgesConfig, useUserBetaAccess, useUserBetaPass } from "@/lib/beta-lodges";
 import { getFallbackImage } from "@/lib/listings";
 import { REPORT_REASONS } from "@/lib/moderation";
-import { consumeMessageIntent, getOrCreateConversation, getSafeReturnUrl } from "@/lib/messaging";
+import { consumeMessageIntent, getOrCreateConversation, getSafeReturnUrl, openMessageIntent } from "@/lib/messaging";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -128,6 +128,14 @@ function StudentDashboard() {
   // Restore pending return destination (e.g. after Google OAuth or inspection redirect)
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const intent = consumeMessageIntent();
+    if (intent?.intent === "message") {
+      void openMessageIntent(intent, navigate).catch((error) => {
+        toast.error(error instanceof Error ? error.message : "Could not open this conversation.");
+      });
+      window.localStorage.removeItem("lodgemate_pending_return_to");
+      return;
+    }
     const pendingReturn = window.localStorage.getItem("lodgemate_pending_return_to");
     if (pendingReturn) {
       window.localStorage.removeItem("lodgemate_pending_return_to");
@@ -138,7 +146,6 @@ function StudentDashboard() {
       }
     }
 
-    const intent = consumeMessageIntent();
     if (intent && intent.returnTo) {
       const safe = getSafeReturnUrl(intent.returnTo);
       if (safe && safe !== "/dashboard") {

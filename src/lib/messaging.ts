@@ -376,10 +376,11 @@ export function useMessagesQuery(conversationId: string | null) {
           .eq("conversation_id", conversationId)
           .order("created_at", { ascending: true });
 
-        if (error || !data) return [];
+        if (error) throw error;
+        if (!data) return [];
         return data as Message[];
-      } catch {
-        return [];
+      } catch (error) {
+        throw error;
       }
     },
     staleTime: 0,
@@ -474,6 +475,17 @@ export async function getOrCreateConversation(
 
   if (error) throw error;
   return data as string;
+}
+
+/** Resolve a saved message intent after authentication and open its conversation. */
+export async function openMessageIntent(
+  intent: AuthIntentPayload,
+  navigate: (options: any) => unknown,
+): Promise<boolean> {
+  if (intent.intent !== "message") return false;
+  const conversationId = await getOrCreateConversation(intent.recipientId, intent.listingId);
+  await navigate({ to: "/messages", search: { conversation_id: conversationId } });
+  return true;
 }
 
 export function useMarkConversationRead(conversationId: string | null, userId: string | undefined) {

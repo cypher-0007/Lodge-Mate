@@ -289,7 +289,7 @@ function ThreadPane({
   userId: string;
   onBack: () => void;
 }) {
-  const { data: messages = [], isLoading } = useMessagesQuery(conv.id);
+  const { data: messages = [], isLoading, isError: messagesFailed } = useMessagesQuery(conv.id);
   const sendMessage = useSendMessageMutation(conv.id);
   const markRead = useMarkConversationRead(conv.id, userId);
   const [draft, setDraft] = useState("");
@@ -313,7 +313,12 @@ function ThreadPane({
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
     }
-    await sendMessage.mutateAsync({ content, senderId: userId });
+    try {
+      await sendMessage.mutateAsync({ content, senderId: userId });
+    } catch {
+      setDraft(content);
+      textareaRef.current?.focus();
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -419,6 +424,11 @@ function ThreadPane({
                 )}
               />
             ))}
+          </div>
+        ) : messagesFailed ? (
+          <div className="m-auto max-w-sm rounded-xl border border-destructive/20 bg-card p-5 text-center">
+            <p className="text-sm font-semibold text-foreground">Couldn’t load these messages</p>
+            <p className="mt-1 text-xs text-muted-foreground">Check your connection or access to this conversation, then refresh.</p>
           </div>
         ) : messages.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">

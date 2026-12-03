@@ -36,7 +36,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
-import { consumeMessageIntent, getSafeReturnUrl } from "@/lib/messaging";
+import { consumeMessageIntent, getSafeReturnUrl, openMessageIntent } from "@/lib/messaging";
 
 export const Route = createFileRoute("/auth")({
   validateSearch: (
@@ -224,6 +224,15 @@ export function Auth() {
     // 1. Check for stored message or inspection intent
     const intent = consumeMessageIntent();
     if (intent) {
+      if (intent.intent === "message") {
+        try {
+          await openMessageIntent(intent, navigate);
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : "Could not open this conversation.");
+          navigate({ to: "/messages" });
+        }
+        return;
+      }
       const destination = getSafeReturnUrl(intent.returnTo);
       navigate({ to: destination });
       return;
